@@ -11,14 +11,11 @@ spec:
     matchLabels:
       {{- include "nginx.selectorLabels" . | nindent 6 }}
   strategy:
-    type: Recreate
+    {{- toYaml .Values.services.nginx.strategy | nindent 4 }}
   template:
     metadata:
-      {{- with .Values.services.nginx.podAnnotations }}
       annotations:
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- include "geonode.podAnnotations" (dict "root" $ "component" "nginx" "broker" false "files" (list "geonode-configmap.yaml")) | nindent 8 }}
       labels:
         org.{{ .Chart.Name }}/network: {{ .Release.Name }}-{{ .Release.Namespace }}
         {{- include "nginx.selectorLabels" . | nindent 8 }}

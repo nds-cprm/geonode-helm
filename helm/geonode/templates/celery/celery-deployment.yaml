@@ -12,14 +12,11 @@ spec:
     matchLabels:
       {{- include "celery.selectorLabels" . | nindent 6 }}
   strategy:
-    type: Recreate
+    {{- toYaml .Values.services.celery.strategy | nindent 4 }}
   template:
     metadata:
-      {{- with .Values.services.celery.podAnnotations }}
       annotations:
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- include "geonode.podAnnotations" (dict "root" $ "component" "celery" "broker" true "files" (list "geonode-configmap.yaml" "secrets/main-secret.yaml" "secrets/database-secret.yaml" "secrets/mail-secret.yaml" "secrets/recaptcha-secret.yaml" "secrets/ldap-secret.yaml" "secrets/memcached-secret.yaml" "secrets/celery-secret.yaml" "django/django-settings-local-configmap.yaml")) | nindent 8 }}
       labels:
         org.{{ .Chart.Name }}/network: {{ .Release.Name }}-{{ .Release.Namespace }}
         {{- include "celery.selectorLabels" . | nindent 8 }}

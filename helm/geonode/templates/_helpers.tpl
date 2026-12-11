@@ -206,6 +206,28 @@ Credentials never go to the ConfigMap:
 {{- end -}}
 {{- end }}
 
+{{/*
+Pod annotations: user podAnnotations plus a checksum of every ConfigMap/Secret the component consumes,
+so that "helm upgrade" restarts the pods only when their configuration changes (deterministic, GitOps-friendly).
+Usage: include "geonode.podAnnotations" (dict "root" $ "component" "django" "files" (list "geonode-configmap.yaml" ...) "broker" true)
+The Redis Secret comes from the subchart (or auth.existingSecret), so the Redis auth values are hashed instead;
+rotating a password kept in an existingSecret needs "kubectl rollout restart".
+*/}}
+{{- define "geonode.podAnnotations" -}}
+{{- $root := .root -}}
+{{- $config := "" -}}
+{{- range .files -}}
+{{- $config = print $config (include (print $root.Template.BasePath "/" .) $root) -}}
+{{- end -}}
+{{- if and .broker $root.Values.redis.enabled -}}
+{{- $config = print $config (toJson $root.Values.redis.auth) -}}
+{{- end -}}
+checksum/config: {{ sha256sum $config }}
+{{- with (index $root.Values.services .component).podAnnotations }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
 {{- define "geonode.ldap-secret" -}}
 {{- printf "%s-ldap" (include "geonode.fullname" .) }}
 {{- end }}

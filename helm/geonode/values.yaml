@@ -331,6 +331,12 @@ services:
         http: 80
         https: 443
 
+    # nginx is stateless: roll it without downtime
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
     podAnnotations: {}
 
     podSecurityContext: {}
@@ -387,6 +393,10 @@ services:
     #     - localhost.localdomain
     #     - localhost
 
+    # Recreate: on boot the entrypoint runs migrations and rewrites the shared /tmp/.override_env;
+    # two versions running at once are unsafe until migrations move to a pre-upgrade Job
+    strategy:
+      type: Recreate
     podAnnotations: {}
 
     podSecurityContext: {}
@@ -440,6 +450,10 @@ services:
     #     - localhost.localdomain
     #     - localhost
 
+    # Recreate: Celery Beat runs inside this container; two pods would run two beats
+    # (duplicated periodic tasks) until beat becomes a separate process
+    strategy:
+      type: Recreate
     podAnnotations: {}
 
     podSecurityContext: {}
@@ -509,6 +523,9 @@ services:
     # nameOverride: ""
     # fullnameOverride: ""
 
+    # Recreate: GeoServer instances must not share the data dir at the same time (no clustering)
+    strategy:
+      type: Recreate
     podAnnotations: {}
 
     podSecurityContext: {}
