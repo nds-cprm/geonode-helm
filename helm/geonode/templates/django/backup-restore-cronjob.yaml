@@ -36,7 +36,7 @@ spec:
                 - '-c'
               args:
                 - > 
-                  python manage.py backup --backup-dir={{ .Values.volumes.backupRestore.mountPath }}/{{ ternary "geonode" "project" .Values.configs.geonodeProject.isGeoNodeProject }} 
+                  python manage.py backup --backup-dir={{ .Values.volumes.backupRestore.mountPath }}/{{ include "geonode.appPackage" . }}
                   --config=/var/run/geonode/backup-restore/settings.ini --force
               env:
                 - name: IS_CELERY
