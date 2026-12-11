@@ -121,10 +121,7 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.services.celery.extraHosts }}
-      hostAliases:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "geonode.hostAliases" (dict "root" $ "component" "celery") | nindent 6 }}
       volumes:
         - name: statics
           persistentVolumeClaim:

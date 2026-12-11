@@ -28,7 +28,6 @@ data:
   LANGUAGE_CODE: {{ .Values.configs.languageCode }}  
   
   DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (include "geonode.appPackage" .) ( .Values.configs.django.settings.override | ternary "local_settings" "settings" ) }}
-  GEONODE_INSTANCE_NAME: geonode # serviço (docker, k8s) onde está o NGINX
 
   # #################
   # backend
@@ -150,8 +149,7 @@ data:
   {{- end }}
 
   # #################
-  # Production and
-  # Monitoring
+  # Production
   # #################
   DEBUG: {{ .Values.configs.debug | toString | title | quote }}
 
@@ -171,19 +169,6 @@ data:
 
   # GIS Client
   GEONODE_CLIENT_LAYER_PREVIEW_LIBRARY: {{ .Values.configs.gisClient.layerPreviewLibrary | quote }}
-
-  # Monitoring
-  {{- with .Values.configs.monitoring }}
-  MONITORING_ENABLED: {{ .enabled | toString | title | quote }}
-  {{- if .enabled }}
-  MONITORING_DATA_TTL: {{ .dataTTL | quote }}
-  USER_ANALYTICS_ENABLED: {{ .userAnalytics.enabled | toString | title | quote }}
-  USER_ANALYTICS_GZIP: {{ .userAnalytics.gzip | toString | title | quote }}
-  CENTRALIZED_DASHBOARD_ENABLED: {{ .centralizedDashboard | toString | title | quote }}
-  MONITORING_SERVICE_NAME: local-geonode
-  MONITORING_HOST_NAME: geonode
-  {{- end }}
-  {{- end }}
 
   # Other Options/Contribs
   {{- with .Values.configs.misc }}

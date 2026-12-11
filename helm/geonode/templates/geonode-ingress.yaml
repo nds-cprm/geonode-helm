@@ -43,10 +43,10 @@ spec:
             backend:
               {{- if semverCompare ">=1.19-0" $.Capabilities.KubeVersion.GitVersion }}
               service:
-                name: geonode
+                name: {{ include "nginx.fullname" $ }}
                 port:
                   number: 80
               {{- else }}
-              serviceName: geonode
+              serviceName: {{ include "nginx.fullname" $ }}
               servicePort: 80
               {{- end }}

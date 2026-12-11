@@ -149,10 +149,7 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.services.django.extraHosts }}
-      hostAliases:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "geonode.hostAliases" (dict "root" $ "component" "django") | nindent 6 }}
       volumes:
         {{- if .Values.services.django.uwsgi.override }}
         - name: uwsgi

@@ -3,7 +3,7 @@ kind: Service
 metadata:
   labels:
     {{- include "nginx.labels" . | nindent 4 }}
-  name: geonode
+  name: {{ include "nginx.fullname" . }}
 spec:
   ports:
     - name: "http"

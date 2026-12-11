@@ -228,6 +228,24 @@ checksum/config: {{ sha256sum $config }}
 {{- end }}
 {{- end }}
 
+{{/*
+hostAliases for django and celery: services.<component>.extraHosts plus, with services.nginx.bootHostAlias,
+"geonode" and "nginx" pointing to 127.0.0.1. "invoke update" resolves one of these names (geonode up to 5.1,
+nginx from 5.2) in a loop and never uses the result; without the alias each pod waits up to ~28 s when no Service
+has that name.
+Usage: include "geonode.hostAliases" (dict "root" $ "component" "django")
+*/}}
+{{- define "geonode.hostAliases" -}}
+{{- $hosts := (index .root.Values.services .component).extraHosts | default list -}}
+{{- if .root.Values.services.nginx.bootHostAlias -}}
+{{- $hosts = append $hosts (dict "ip" "127.0.0.1" "hostnames" (list "geonode" "nginx")) -}}
+{{- end -}}
+{{- with $hosts }}
+hostAliases:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
 {{- define "geonode.ldap-secret" -}}
 {{- printf "%s-ldap" (include "geonode.fullname" .) }}
 {{- end }}

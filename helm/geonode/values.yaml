@@ -159,15 +159,6 @@ configs:
         confirmationRequired: false
     autoAssignRegisteredToMembersGroup: true
     autoAssignRegisteredToContributorsGroup: false
-  monitoring:
-    enabled: false
-    dataTTL: 365
-    userAnalytics:
-      enabled: true
-      gzip: true 
-    centralizedDashboard: false
-    # serviceName: geonode-kubes
-    # hostname: geonode
   harvestingMonitor: 
     enabled: true
     delay: 60
@@ -330,6 +321,12 @@ volumes:
 # GeoNode Services
 services:
   nginx:
+    # Make "geonode" and "nginx" resolve to 127.0.0.1 in the django and celery pods. "invoke update" looks one of
+    # them up in a loop (geonode up to GeoNode 5.1, nginx from 5.2) and never uses the result. Without the alias
+    # and without a Service of that name, each pod waits ~2m20s at boot (28 failed DNS lookups of ~4 s + 1 s), and
+    # the celery liveness probe restarts the pod before the wait ends (crash loop). Only disable it for images that
+    # no longer do this lookup.
+    bootHostAlias: true
     image:
       repository: docker.io/geonode/nginx
       pullPolicy: IfNotPresent
