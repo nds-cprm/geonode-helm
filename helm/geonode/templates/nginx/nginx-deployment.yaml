@@ -26,6 +26,10 @@ spec:
           image: {{ .repository }}:{{ .tag }}
           imagePullPolicy: {{ .pullPolicy }}
           {{- end }}
+          {{- with .Values.services.nginx.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "geonode.environment" . }}

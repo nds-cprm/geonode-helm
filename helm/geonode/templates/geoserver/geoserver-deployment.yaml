@@ -25,7 +25,11 @@ spec:
           {{- with .Values.services.geoserver.image.app }}
           image: {{ .repository }}:{{ .tag }}
           imagePullPolicy: {{ .pullPolicy }}
-          {{- end }} 
+          {{- end }}
+          {{- with .Values.services.geoserver.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "geonode.environment" . }}

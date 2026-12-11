@@ -33,9 +33,20 @@ configs:
     name: geonode
     isGeoNodeProject: false
   domain: apps-crc.testing
+  # TLS terminated outside the chart (external proxy / load balancer in front of the ingress or route)
   externalProxy:
     enabled: false
     proto: https
+    # When the public scheme is https (externalProxy or ingress.tlsSecretName), make the nginx forward it to Django
+    # (PUBLIC_SCHEME, read by the opengeosgb nginx) and Django trust it (EXTERNAL_PROXY_ENABLED, read by the
+    # opengeosgb local_settings). Without it Django sees http and builds http:// absolute links (e.g. API pagination).
+    # The official nginx image ignores PUBLIC_SCHEME, so this has no effect with it. The opengeosgb nginx image
+    # (ghcr.io/nds-cprm/opengeosgb-nginx, ports 8080/8443) also works with the official GeoNode images and fixes it.
+    forwardScheme: true
+  # Extra variables added to the shared ConfigMap (all components). Example:
+  # extraEnv:
+  #   SECURE_HSTS_SECONDS: "31536000"
+  extraEnv: {}
   languages:
     - name: English
       code: en-us
@@ -337,6 +348,13 @@ services:
       rollingUpdate:
         maxUnavailable: 0
         maxSurge: 1
+    # Extra env entries for this component (override the shared ConfigMap). Example, for the opengeosgb nginx:
+    # extraEnv:
+    #   - name: PROXY_TRUSTED_ADDRESSES
+    #     value: "10.128.0.0/14"
+    #   - name: NGINX_EXTRA_SERVER_NAMES
+    #     value: "geonode.internal"
+    extraEnv: []
     podAnnotations: {}
 
     podSecurityContext: {}
@@ -397,6 +415,8 @@ services:
     # two versions running at once are unsafe until migrations move to a pre-upgrade Job
     strategy:
       type: Recreate
+    # Extra env entries for this component (override the shared ConfigMap)
+    extraEnv: []
     podAnnotations: {}
 
     podSecurityContext: {}
@@ -454,6 +474,8 @@ services:
     # (duplicated periodic tasks) until beat becomes a separate process
     strategy:
       type: Recreate
+    # Extra env entries for this component (override the shared ConfigMap)
+    extraEnv: []
     podAnnotations: {}
 
     podSecurityContext: {}
@@ -526,6 +548,8 @@ services:
     # Recreate: GeoServer instances must not share the data dir at the same time (no clustering)
     strategy:
       type: Recreate
+    # Extra env entries for this component (override the shared ConfigMap)
+    extraEnv: []
     podAnnotations: {}
 
     podSecurityContext: {}

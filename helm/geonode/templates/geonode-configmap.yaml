@@ -57,7 +57,16 @@ data:
   NGINX_BASE_URL: {{ $httpScheme }}://{{ include "geonode.hostname" . }}
 
   {{- if eq $httpScheme "https" }}
-  EXTERNAL_PROXY_SCHEME: {{ $httpScheme }}
+  # The browser talks HTTPS to the ingress/external proxy, so cookies can always be Secure
+  SESSION_COOKIE_SECURE: "True"
+  CSRF_COOKIE_SECURE: "True"
+  {{- if .Values.configs.externalProxy.forwardScheme }}
+  # PUBLIC_SCHEME makes the nginx send X-Forwarded-Proto and Origin as https. uWSGI (http-socket) already sets the
+  # WSGI scheme from X-Forwarded-Proto; EXTERNAL_PROXY_ENABLED also sets SECURE_PROXY_SSL_HEADER in Django, for
+  # servers other than uWSGI. Both are read by the opengeosgb images; the official images ignore them.
+  PUBLIC_SCHEME: https
+  EXTERNAL_PROXY_ENABLED: "True"
+  {{- end }}
   {{- end }}
 
   HTTP_HOST: {{ include "geonode.hostname" . }}
@@ -253,3 +262,10 @@ data:
 
   # Catalogue
   CATALOGUE_DEFAULT_FORMAT: {{ .Values.configs.catalogue.defaultFormat | quote }}
+
+  {{- with .Values.configs.extraEnv }}
+  # Extra variables (configs.extraEnv). Do not repeat a key defined above: use services.<component>.extraEnv to override one.
+  {{- range $key, $value := . }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+  {{- end }}

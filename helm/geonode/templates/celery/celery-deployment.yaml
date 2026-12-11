@@ -30,6 +30,9 @@ spec:
             - name: IS_CELERY
               value: "true"
             {{- include "geonode.celery.brokerEnv" . | trim | nindent 12 }}
+            {{- with .Values.services.celery.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           livenessProbe:
             exec:
               command:
