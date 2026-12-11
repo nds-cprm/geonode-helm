@@ -88,6 +88,7 @@ configs:
   publishWorkflow:
     resourcePublishing: false
     adminModerateUploads: false
+    groupPrivateResources: false
   pagination:
     clientResultsLimit: 5
     apiLimitPerPage: 1000
@@ -494,7 +495,13 @@ services:
         pullPolicy: *geoserverPullPolicy
         # Overrides the image tag whose default is the chart appVersion.
         tag: *geoserverTag
-    
+
+    # Init container that copies the data dir from image.data into an empty geoserverData volume.
+    # Disable it for GeoServer images that populate the data dir themselves
+    # (e.g. ghcr.io/nds-cprm/opengeosgb-geoserver).
+    dataInit:
+      enabled: true
+
     extraHosts: []
     # - ip: 127.0.0.1
     #   hostnames:

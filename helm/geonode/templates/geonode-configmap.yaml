@@ -199,6 +199,7 @@ data:
   {{- with .Values.configs.publishWorkflow }}
   RESOURCE_PUBLISHING: {{ .resourcePublishing | toString | title | quote }}
   ADMIN_MODERATE_UPLOADS: {{ .adminModerateUploads | toString | title | quote }}
+  GROUP_PRIVATE_RESOURCES: {{ .groupPrivateResources | toString | title | quote }}
   {{- end }}
 
   # LDAP - moved to secrets
@@ -216,7 +217,7 @@ data:
   
   ASYNC_SIGNALS: "True"
 
-  {{- with .Values.configs.celery -}}  
+  {{- with .Values.configs.celery }}  
   # app
   CELERY_APP: {{ .app | quote }}
   CELERY__OPTS: {{ .commandOpts | quote }}

@@ -119,6 +119,7 @@ spec:
       initContainers:
         {{- $dbHost := (include "geonode.db.hostname" .) }}
         {{- $dbPort := default "5432" .Values.configs.postgres.port }}
+        {{- $dbUser := .Values.configs.postgres.db.user }}
         {{- with .Values.services.django.image }}
         - name: wait-for-dbs          
           image: {{ .repository }}:{{ .tag | default $.Chart.AppVersion }}
@@ -127,7 +128,7 @@ spec:
             - sh
             - '-c'
             - >
-              until pg_isready -h {{ $dbHost }} -p {{ $dbPort | toString }}
+              until pg_isready -h {{ $dbHost }} -p {{ $dbPort | toString }} -U {{ $dbUser | quote }}
                 do echo waiting for database; sleep 2; 
               done
         {{- end }}

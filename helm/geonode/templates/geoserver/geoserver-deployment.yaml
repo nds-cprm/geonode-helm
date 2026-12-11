@@ -76,20 +76,22 @@ spec:
               name: backup-restore
           {{- end }}
       initContainers:
+        {{- if .Values.services.geoserver.dataInit.enabled }}
         - name: copy-geoserver-data-if-necessary
           {{- with .Values.services.geoserver.image.data }}
           image: {{ .repository }}:{{ .tag }}
           imagePullPolicy: {{ .pullPolicy }}
-          {{- end }}          
+          {{- end }}
           {{- with .Values.volumes.geoserverData }}
-          command: 
+          command:
             - 'sh'
             - '-c'
-            - '[ "$(ls -A {{ .mountPath }})" ] && echo "GEOSERVER_DATA_DIR not empty" || cp -rv ./data/* {{ .mountPath }}'          
+            - '[ "$(ls -A {{ .mountPath }})" ] && echo "GEOSERVER_DATA_DIR not empty" || cp -rv ./data/* {{ .mountPath }}'
           volumeMounts:
             - mountPath: {{ .mountPath }}
               name: geoserver-data-dir
           {{- end }}
+        {{- end }}
         - name: wait-for-django
           image: docker.io/library/busybox:latest
           imagePullPolicy: IfNotPresent
