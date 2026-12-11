@@ -7,9 +7,12 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  securityContext:
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: wget
-      image: busybox
+      {{- include "geonode.utilityContainer" . | nindent 6 }}
       command: ['wget']
       args: ['{{ include "geonode.hostname" . }}']
   restartPolicy: Never

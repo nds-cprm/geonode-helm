@@ -625,7 +625,28 @@ postgresql:
       # It creates the users, the databases from configs.postgres and the postgis extension.
       scriptsSecret: '{{ .Release.Name }}-geonode-initdb'
 
-# Bitnami Legacy
+# Image of the wait-for-* init containers and of the "helm test" hook.
+utilityImage:
+  repository: docker.io/library/busybox
+  tag: "1.37"
+  pullPolicy: IfNotPresent
+  # Meets the "restricted" Pod Security Standard. On OpenShift runAsUser is dropped and the SCC assigns the UID
+  # (global.compatibility.openshift.adaptSecurityContext).
+  securityContext:
+    runAsUser: 65534
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+
 global:
+  # Bitnami Legacy
   security:
     allowInsecureImages: true
+  compatibility:
+    openshift:
+      # auto: drop runAsUser/runAsGroup/fsGroup of the utility containers when the security.openshift.io API exists;
+      # force: always (e.g. "helm template" for OpenShift); disabled: never.
+      adaptSecurityContext: auto

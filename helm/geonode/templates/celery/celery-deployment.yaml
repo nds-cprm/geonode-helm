@@ -96,8 +96,7 @@ spec:
             {{- end }}
       initContainers:
         - name: wait-for-django
-          image: docker.io/library/busybox:latest
-          imagePullPolicy: IfNotPresent
+          {{- include "geonode.utilityContainer" . | nindent 10 }}
           command: 
             - 'sh'
             - '-c' 

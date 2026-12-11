@@ -83,6 +83,10 @@ spec:
           image: {{ .repository }}:{{ .tag }}
           imagePullPolicy: {{ .pullPolicy }}
           {{- end }}
+          {{- with .Values.services.geoserver.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.volumes.geoserverData }}
           command:
             - 'sh'
@@ -94,8 +98,7 @@ spec:
           {{- end }}
         {{- end }}
         - name: wait-for-django
-          image: docker.io/library/busybox:latest
-          imagePullPolicy: IfNotPresent
+          {{- include "geonode.utilityContainer" . | nindent 10 }}
           command: 
             - 'sh'
             - '-c' 
