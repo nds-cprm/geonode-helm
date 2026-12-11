@@ -27,7 +27,7 @@ data:
   {{- end }}
   LANGUAGE_CODE: {{ .Values.configs.languageCode }}  
   
-  DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (ternary .Values.configs.geonodeProject.name "geonode" .Values.configs.geonodeProject.isGeoNodeProject) ( .Values.configs.django.settings.override | ternary "local_settings" "settings" ) }}
+  DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (include "geonode.appPackage" .) ( .Values.configs.django.settings.override | ternary "local_settings" "settings" ) }}
   GEONODE_INSTANCE_NAME: geonode # serviço (docker, k8s) onde está o NGINX
 
   # #################

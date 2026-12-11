@@ -100,7 +100,7 @@ spec:
             {{- end }}
             {{- if .Values.configs.django.settings.override }}
             - name: local-settings
-              mountPath: {{ printf "%s/geonode/local_settings.py" $geonodeBaseDir }}
+              mountPath: {{ include "geonode.localSettingsPath" $ }}
               subPath: local_settings.py
               readOnly: true
             {{- end }}

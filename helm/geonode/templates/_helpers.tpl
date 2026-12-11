@@ -69,6 +69,20 @@ Define app dir
 {{- end }}
 
 {{/*
+Django settings package: the project name (geonode-project) or "geonode" (official image)
+*/}}
+{{- define "geonode.appPackage" -}}
+{{- ternary .Values.configs.geonodeProject.name "geonode" .Values.configs.geonodeProject.isGeoNodeProject -}}
+{{- end }}
+
+{{/*
+Path where the local_settings.py override is mounted, next to the package's settings.py
+*/}}
+{{- define "geonode.localSettingsPath" -}}
+{{- printf "%s/%s/local_settings.py" (include "geonode.appDir" .) (include "geonode.appPackage" .) -}}
+{{- end }}
+
+{{/*
 Define configmaps
 */}}
 {{- define "geonode.environment" -}}
