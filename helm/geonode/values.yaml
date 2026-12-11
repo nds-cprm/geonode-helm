@@ -157,12 +157,6 @@ configs:
     centralizedDashboard: false
     # serviceName: geonode-kubes
     # hostname: geonode
-  haystack:
-    enabled: false
-    engine:
-      url: http://elasticsearch:9200/
-      indexName: haystack
-    resultsPerPage: 200
   harvestingMonitor: 
     enabled: true
     delay: 60
