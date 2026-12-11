@@ -32,6 +32,7 @@ spec:
           env:
             - name: IS_CELERY
               value: "true"
+            {{- include "geonode.celery.brokerEnv" . | trim | nindent 12 }}
           livenessProbe:
             exec:
               command:

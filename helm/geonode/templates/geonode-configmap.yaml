@@ -196,15 +196,8 @@ data:
   LDAP_ENABLED: {{ .Values.configs.ldap.enabled | toString | title | quote }}
 
   # CELERY settings
-  {{- if .Values.redis.enabled }}
-  {{- $redisURL := printf "redis://:%s@%s-master:%d" (.Values.redis.auth.password) (include "common.names.fullname" .Subcharts.redis) (.Values.redis.master.service.ports.redis | default 6379 | int) }}
-  BROKER_URL: {{ printf "%s/0" $redisURL }}
-  CELERY_RESULT_BACKEND: {{ printf "%s/1" $redisURL }}
-  {{- else }}
-  BROKER_URL: {{ .Values.configs.celery.brokerURL }}
-  CELERY_RESULT_BACKEND: {{ .Values.configs.celery.resultBackend }}
-  {{- end }}
-  
+  # BROKER_URL and CELERY_RESULT_BACKEND carry credentials: they are set as container env
+  # (helper "geonode.celery.brokerEnv"), never in this ConfigMap
   ASYNC_SIGNALS: "True"
 
   {{- with .Values.configs.celery }}  

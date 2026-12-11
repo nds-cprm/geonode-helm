@@ -38,6 +38,7 @@ spec:
           env:
             - name: IS_CELERY
               value: "false"
+            {{- include "geonode.celery.brokerEnv" . | trim | nindent 12 }}
           envFrom:
             - configMapRef:
                 name: {{ include "geonode.environment" . }}

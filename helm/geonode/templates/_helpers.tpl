@@ -159,6 +159,53 @@ Define Secret names
 {{- printf "%s-memcached" (include "geonode.fullname" .) }}
 {{- end }}
 
+{{- define "geonode.celery-secret" -}}
+{{- default (printf "%s-celery" (include "geonode.fullname" .)) .Values.configs.celery.existingSecret -}}
+{{- end }}
+
+{{/*
+Celery broker and result backend URLs, as container env entries.
+Credentials never go to the ConfigMap:
+- bundled Redis: the password comes from the Redis subchart Secret (also with auth.existingSecret)
+  and is expanded into the URLs by Kubernetes ($(REDIS_PASSWORD));
+- external broker: the URLs come from a Secret (configs.celery.existingSecret or one made by the chart).
+*/}}
+{{- define "geonode.celery.brokerEnv" -}}
+{{- if .Values.redis.enabled -}}
+{{- $redisHost := printf "%s-master" (include "common.names.fullname" .Subcharts.redis) -}}
+{{- $redisPort := .Values.redis.master.service.ports.redis | default 6379 | int -}}
+{{- $credentials := "" -}}
+{{- if .Values.redis.auth.enabled -}}
+{{- $credentials = ":$(REDIS_PASSWORD)@" -}}
+{{- with .Values.redis.auth.password }}
+{{- if regexMatch "[@:/?#%\\[\\] ]" (toString .) }}
+{{- fail "redis.auth.password must not contain URL special characters (@ : / ? # % [ ] or space): it is used inside the Celery broker URL" }}
+{{- end }}
+{{- end }}
+- name: REDIS_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "redis.secretName" .Subcharts.redis }}
+      key: {{ include "redis.secretPasswordKey" .Subcharts.redis }}
+{{ end -}}
+- name: BROKER_URL
+  value: {{ printf "redis://%s%s:%d/0" $credentials $redisHost $redisPort | quote }}
+- name: CELERY_RESULT_BACKEND
+  value: {{ printf "redis://%s%s:%d/1" $credentials $redisHost $redisPort | quote }}
+{{- else -}}
+- name: BROKER_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "geonode.celery-secret" . }}
+      key: BROKER_URL
+- name: CELERY_RESULT_BACKEND
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "geonode.celery-secret" . }}
+      key: CELERY_RESULT_BACKEND
+{{- end -}}
+{{- end }}
+
 {{- define "geonode.ldap-secret" -}}
 {{- printf "%s-ldap" (include "geonode.fullname" .) }}
 {{- end }}

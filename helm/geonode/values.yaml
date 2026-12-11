@@ -196,6 +196,9 @@ configs:
       -Xbootclasspath/a:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/marlin-0.9.3-Unsafe.jar 
       -Dsun.java2d.renderer=org.marlin.pisces.MarlinRenderingEngine
   celery:
+    # Used only when redis.enabled is false. They go to a Secret, never to the ConfigMap.
+    # Set existingSecret instead to use a Secret with the keys BROKER_URL and CELERY_RESULT_BACKEND.
+    existingSecret: ""
     brokerURL: ""
     resultBackend: ""
     app: "geonode.celery_app:app"
