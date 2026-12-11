@@ -140,11 +140,7 @@ Define Secret names
 {{- end }}
 
 {{- define "geonode.database-secret" -}}
-{{- if .Values.postgresql.enabled -}}
-{{- .Values.postgresql.primary.extraEnvVarsSecret -}}
-{{- else -}}
 {{- printf "%s-database" (include "geonode.fullname" .) }}
-{{- end }}
 {{- end }}
 
 {{- define "geonode.mail-secret" -}}

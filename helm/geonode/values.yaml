@@ -620,9 +620,10 @@ postgresql:
   auth:
     postgresPassword: postgres
   primary:
-    extraEnvVarsSecret: geonode-database
-    initdb: 
-      scriptsConfigMap: geonode-initdb
+    initdb:
+      # Secret with the init script (templates/postgresql/geonode-initdb-secret.yaml), rendered with tpl.
+      # It creates the users, the databases from configs.postgres and the postgis extension.
+      scriptsSecret: '{{ .Release.Name }}-geonode-initdb'
 
 # Bitnami Legacy
 global:
