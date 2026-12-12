@@ -248,7 +248,7 @@ data:
   {{- if .beat.scheduleFile }}
   CELERY__BEAT_SCHEDULE_FILE: {{ .beat.scheduleFile | quote }}
   {{- end }}
-  CELERY__BEAT_LOG: {{ .beat.logFile }}
+  CELERY__BEAT_LOG: {{ .beat.logFile | quote }}
 
   # Harvester worker
   CELERY__HARVESTER_WORKER_NAME: {{ .harvester.name | quote }}

@@ -306,7 +306,9 @@ configs:
     commandOpts: "--without-gossip --without-mingle -Ofair -E"     
     log:
       level: "ERROR"
-      file: "/var/log/celery.log"
+      # /dev/stdout sends the worker and harvester logs to "kubectl logs". The official celery-cmd always passes
+      # "-f", so an empty value falls back to its default /var/log/celery.log, a file inside the container.
+      file: "/dev/stdout"
     worker:
       name: "worker@%h"
       concurrency: 4
@@ -318,7 +320,8 @@ configs:
     beat: 
       scheduler: "celery.beat:PersistentScheduler"
       scheduleFile: "/mnt/volumes/statics/celerybeat-schedule"
-      logFile: "/var/log/celery_beat.log"
+      # Same as log.file; empty falls back to /var/log/celery_beat.log in the official celery-cmd
+      logFile: "/dev/stdout"
     harvester:
       name: "harvester@%h" 
       concurrency: 10

@@ -48,7 +48,7 @@ Na primeira subida, o django migra o banco e o GeoServer prepara o data dir. Iss
 
 Num projeto derivado, confira também:
 - **`configs.celery.app`:** o módulo Celery do projeto;
-- **logs:** os caminhos em `configs.celery.log` e `configs.celery.beat`;
+- **logs:** `configs.celery.log.file` e `configs.celery.beat.logFile` vêm com `/dev/stdout`, que funciona também sem root. Troque só se o projeto precisar de arquivo, numa pasta gravável pelo usuário da imagem;
 - **backup:** a lista de apps em `configs.backupRestore.config.fixtures.apps`, que precisa incluir os apps do projeto.
 
 O [`values-opengeosgb.yaml`](../../examples/values-opengeosgb.yaml) serve de modelo.

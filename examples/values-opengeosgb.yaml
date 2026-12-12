@@ -25,11 +25,6 @@ configs:
       user: admin
   celery:
     app: "opengeosgb.celeryapp:app"
-    # Pastas graváveis pelo usuário sem root da imagem
-    log:
-      file: "/var/log/geonode/celery.log"
-    beat:
-      logFile: "/var/log/geonode/celery_beat.log"
 
 services:
   nginx:
