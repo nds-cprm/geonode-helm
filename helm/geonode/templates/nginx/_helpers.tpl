@@ -12,7 +12,7 @@ Nginx Common labels
 {{- define "nginx.labels" -}}
 helm.sh/chart: {{ include "geonode.chart" . }}
 {{ include "nginx.selectorLabels" . }}
-{{- if .Values.services.nginx.tag }}
+{{- if .Values.services.nginx.image.tag }}
 app.kubernetes.io/version: {{ .Values.services.nginx.image.tag | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
@@ -26,7 +26,7 @@ Nginx Selector labels
 */}}
 {{- define "nginx.selectorLabels" -}}
 app.kubernetes.io/name: nginx
-app.kubernetes.io/instance: {{ printf "%s-%s" ( .Release.Namespace ) ( include "nginx.fullname" . ) }}
+app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*

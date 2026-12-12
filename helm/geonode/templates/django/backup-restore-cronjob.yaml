@@ -36,7 +36,7 @@ spec:
           {{- end }}
           labels:
             org.{{ .Chart.Name }}/network: {{ .Release.Name }}-{{ .Release.Namespace }}
-            {{- include "django.selectorLabels" . | nindent 12 }}
+            {{- include "backup.selectorLabels" . | nindent 12 }}
         spec:
           containers:
             - name: backup-restore

@@ -40,3 +40,13 @@ Django Service - hostname
 {{- define "django.internalPath" -}}
 {{- printf "http://%s:%d" ( include "django.hostname" . ) ( .Values.services.django.servicePort | int ) -}}
 {{- end }}
+
+{{/*
+Labels of the backup Job pods. They must not match django.selectorLabels: the django Service would send
+requests to a running backup pod, which does not serve HTTP (502 from nginx while the backup runs).
+*/}}
+{{- define "backup.selectorLabels" -}}
+app.kubernetes.io/name: backup
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: backup-restore
+{{- end }}
