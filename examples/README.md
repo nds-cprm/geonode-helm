@@ -15,6 +15,8 @@ O Redis, o memcached e o PostgreSQL com PostGIS vêm embutidos no chart (subchar
 
 Para homologação e produção há ainda [`resources.yaml`](resources.yaml), com `requests` e `limits` sugeridos para cada componente e o heap do GeoServer proporcional ao limite do container. Veja [Recursos](#recursos).
 
+O [README do chart](../helm/geonode/README.md) explica os modos, as chaves principais, a segurança, o backup e as limitações conhecidas.
+
 Os comandos abaixo rodam na raiz do repositório.
 
 ## 1. Gerar as senhas

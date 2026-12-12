@@ -1,0 +1,10 @@
+GeoNode instalado no release {{ .Release.Name }}, namespace {{ .Release.Namespace }}.
+
+Endereço:  {{ include "geonode.publicScheme" . }}://{{ include "geonode.hostname" . }}/
+Admin:     {{ .Values.configs.admin.user }} (senha {{ if .Values.configs.existingSecret }}na chave ADMIN_PASSWORD do Secret {{ .Values.configs.existingSecret }}{{ else }}em configs.admin.password{{ end }})
+
+Na primeira subida, o django migra o banco e o GeoServer prepara o data dir (3 a 10 minutos). Acompanhe com:
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+Com tudo pronto, teste:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
