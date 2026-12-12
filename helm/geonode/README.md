@@ -98,6 +98,7 @@ Em vez de pôr as senhas nos values, use Secrets criados fora do chart:
 | `services.geoserver.dataInit.enabled` | copia o data dir da imagem `geoserver_data` para o volume vazio |
 | `services.geoserver.parallelDataDirLoader` | carregador paralelo do data dir. Desligado por padrão, porque trava o restore do catálogo no plugin backup-restore 2.27/2.28 |
 | `configs.geoserver.javaOpts` | `JAVA_OPTS` inteiro do GeoServer. `{siteurl}` vira a URL pública (veja [Impressão](#impressão-de-mapas)) |
+| `configs.uwsgi.config` | opções do uWSGI do django, por cima do `uwsgi.ini` da imagem. O padrão manda o log para a saída do container (veja [Workers do uWSGI](#workers-do-uwsgi)) |
 | `configs.django.settings.override` | substitui o `local_settings.py` da imagem pelo conteúdo de `content` |
 | `configs.backupRestore` | backup agendado e restore (veja [Backup e restore](#backup-e-restore)) |
 | `volumes.<volume>` | tamanho, StorageClass, `volumeName` e `keep` de cada PVC (veja [Volumes](#volumes)) |
@@ -159,6 +160,28 @@ Com a imagem do GeoServer 2.28 (JDK 17), um limite de 6Gi dá 4,2 GiB de heap, e
 - **Não deixe o `-Xmx` igual ao limite.** O default `-Xmx4G` com limite de 4Gi mata o container (OOMKill) quando o heap enche, porque a JVM também usa memória fora do heap.
 
 Num namespace com `ResourceQuota` de CPU ou memória, todo container precisa de `resources`, inclusive o backup.
+
+### Workers do uWSGI
+
+O chart passa um segundo `--ini` ao uWSGI do django, gerado de `configs.uwsgi.config`: cada chave vira uma linha `opção = valor` por cima do `uwsgi.ini` da imagem, e uma lista vira uma linha por item. O padrão é só `logto: /dev/stdout`, para o log do uWSGI e do Django sair no `kubectl logs` (a imagem oficial grava em `/var/log/geonode.log`).
+
+A imagem vem com 8 a 128 workers, 16 na partida e `reload-on-rss = 2048`. Em homologação e produção, limite os workers junto com a memória do pod:
+
+```yaml
+configs:
+  uwsgi:
+    config:
+      processes: 12        # máximo de workers
+      cheaper: 2           # mínimo
+      cheaper-initial: 4   # na partida
+      cheaper-step: 2      # criados de cada vez
+      reload-on-rss: 512   # MiB; reinicia o worker que passar disso
+```
+
+- **Consumo medido** no minikube, com GeoNode 5.0.3 e opengeosgb 1.0.0 (os mesmos números): 0,7 GiB parado; cada worker ocupado soma ~0,16 GiB (RSS de ~250 MiB, dos quais ~100 MiB compartilhados); 16 workers sob carga, ~3 GiB. Para o limite de memória, conte 0,7 GiB + `processes` × (`reload-on-rss` − 100 MiB).
+- **CPU satura antes da memória:** ~0,3 core por worker ocupado. Mais de 2 a 3 workers por core disponível só aumenta a latência.
+- **Validações no render:** `processes` exige `cheaper` e `cheaper-initial` (o uWSGI recusa subir com os da imagem), com `cheaper` menor que `processes`; `logto` vazio e o alias `workers` são recusados; opções de cron são recusadas, porque agendamentos ficam em CronJobs.
+- **Crons da imagem:** o segundo `--ini` não desliga os `cron =` do `uwsgi.ini` da imagem. A `opengeosgb-geonode:1.0.0` ainda traz os crons de limpeza de backup com bug; use uma imagem sem eles.
 
 ## Escala e HPA
 
@@ -278,6 +301,5 @@ Antes de um upgrade, leia as mudanças que quebram compatibilidade no [CHANGELOG
 
 - **Celery Beat** roda dentro do container do celery: o celery não escala (veja [Escala](#escala-e-hpa)).
 - **Migrations** rodam no boot do django, não num Job de hook.
-- **uWSGI:** `services.django.uwsgi.override` monta um `uwsgi.ini` fixo, escrito no template. Ele não permite ajustar os workers pelos values e usa os caminhos do GeoNode oficial, então não serve ao modo geonode-project.
 - **`configs.django.settings.override`** substitui o `local_settings.py` inteiro. No modo geonode-project, isso descarta o `local_settings.py` da imagem do projeto.
 - **Plugin backup-restore do GeoServer 2.27/2.28:** o chart contorna dois bugs (lock do GeoWebCache e restore com o carregador paralelo), corrigidos só no GeoServer 3.0.

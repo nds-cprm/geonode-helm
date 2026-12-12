@@ -1,51 +1,50 @@
-{{- if .Values.services.django.uwsgi.override }}
+{{- /*
+uWSGI options added to the uwsgi.ini of the image (configs.uwsgi.config). The django container runs
+"uwsgi --ini <app dir>/uwsgi.ini --ini /var/run/uwsgi/uwsgi.ini": for a single value option the last one wins,
+so these options replace the ones of the image and the rest of the image file stays (chdir, module...).
+A list becomes one line per item (options that may repeat).
+*/}}
+{{- if hasKey .Values.services.django "uwsgi" }}
+{{- fail "services.django.uwsgi was replaced by configs.uwsgi.config (options added to the uwsgi.ini of the image); the override with a fixed uwsgi.ini is gone" }}
+{{- end }}
+{{- with .Values.configs.uwsgi.config }}
+{{- range $k, $v := . }}
+{{- if regexMatch "cron" $k }}
+{{- fail (printf "configs.uwsgi.config.%s: no cron in uWSGI; schedule with a Kubernetes CronJob" $k) }}
+{{- end }}
+{{- if and (eq $k "logto") (empty $v) }}
+{{- fail "configs.uwsgi.config.logto must not be empty (uWSGI does not start); use null to keep the one of the image" }}
+{{- end }}
+{{- end }}
+{{- if hasKey . "workers" }}
+{{- fail "configs.uwsgi.config: use processes, not its alias workers" }}
+{{- end }}
+{{- if hasKey . "processes" }}
+{{- if not (and (hasKey . "cheaper") (hasKey . "cheaper-initial")) }}
+{{- fail "configs.uwsgi.config: set cheaper and cheaper-initial together with processes (the image has cheaper = 8 and cheaper-initial = 16, and uWSGI does not start when cheaper is not lower than processes)" }}
+{{- end }}
+{{- $p := int (index . "processes") }}
+{{- $c := int (index . "cheaper") }}
+{{- $ci := int (index . "cheaper-initial") }}
+{{- if or (and (gt $c 0) (ge $c $p)) (gt $ci $p) }}
+{{- fail (printf "configs.uwsgi.config: cheaper (%d) must be lower than processes (%d), and cheaper-initial (%d) at most processes" $c $p $ci) }}
+{{- end }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "geonode.uwsgi-override" . }}
+  name: {{ include "geonode.uwsgi-override" $ }}
+  labels:
+    {{- include "django.labels" $ | nindent 4 }}
 data:
   uwsgi.ini: |-
     [uwsgi]
-    # uwsgi-socket = 0.0.0.0:8000
-    http-socket = 0.0.0.0:8000
-    # logto = /var/log/geonode.log
-    # pidfile = /tmp/geonode.pid
-
-    chdir = /usr/src/geonode/
-    module = geonode.wsgi:application
-
-    strict = false
-    master = true
-    enable-threads = true
-    vacuum = true                        ; Delete sockets during shutdown
-    single-interpreter = true
-    die-on-term = true                   ; Shutdown when receiving SIGTERM (default is respawn)
-    need-app = true
-    thunder-lock = true
-
-    touch-reload = /usr/src/geonode/geonode/wsgi.py
-    buffer-size = 32768
-
-    harakiri = 600                       ; forcefully kill workers after 600 seconds
-    # py-callos-afterfork = true           ; allow workers to trap signals
-
-    max-requests = 1000                  ; Restart workers after this many requests
-    max-worker-lifetime = 3600           ; Restart workers after this many seconds
-    reload-on-rss = 2048                 ; Restart workers after this much resident memory
-    worker-reload-mercy = 60             ; How long to wait before forcefully killing workers
-
-    cheaper-algo = busyness
-    processes = 128                      ; Maximum number of workers allowed
-    cheaper = 8                          ; Minimum number of workers allowed
-    cheaper-initial = 16                 ; Workers created at startup
-    cheaper-overload = 1                 ; Length of a cycle in seconds
-    cheaper-step = 16                    ; How many workers to spawn at a time
-
-    cheaper-busyness-multiplier = 30     ; How many cycles to wait before killing workers
-    cheaper-busyness-min = 20            ; Below this threshold, kill workers (if stable for multiplier cycles)
-    cheaper-busyness-max = 70            ; Above this threshold, spawn new workers
-    cheaper-busyness-backlog-alert = 16  ; Spawn emergency workers if more than this many requests are waiting in the queue
-    cheaper-busyness-backlog-step = 2    ; How many emergency workers to create if there are too many requests in the queue
-
-    # daemonize = /var/log/uwsgi/geonode.log
+    {{- range $k, $v := . }}
+    {{- range $item := (kindIs "slice" $v | ternary $v (list $v)) }}
+    {{- if and (kindIs "float64" $item) (eq (float64 (int64 $item)) $item) }}
+    {{- $item = int64 $item }}
+    {{- end }}
+    {{ $k }} = {{ $item }}
+    {{- end }}
+    {{- end }}
 {{- end }}

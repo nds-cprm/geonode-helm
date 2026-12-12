@@ -27,10 +27,11 @@ spec:
           args:
             - uwsgi
             - "--ini"
-            {{- if .Values.services.django.uwsgi.override }}
-            - /var/run/uwsgi/uwsgi.ini
-            {{- else }}
             - {{ printf "%s/uwsgi.ini" $geonodeBaseDir }}
+            {{- if .Values.configs.uwsgi.config }}
+            # configs.uwsgi.config: options that replace the ones of the image file (the last one wins)
+            - "--ini"
+            - /var/run/uwsgi/uwsgi.ini
             {{- end }}
           env:
             - name: IS_CELERY
@@ -94,7 +95,7 @@ spec:
           resources:
             {{- toYaml .Values.services.django.resources | nindent 12 }}          
           volumeMounts:
-            {{- if .Values.services.django.uwsgi.override }}
+            {{- if .Values.configs.uwsgi.config }}
             - name: uwsgi
               mountPath: /var/run/uwsgi
               readOnly: true
@@ -163,7 +164,7 @@ spec:
       {{- end }}
       {{- include "geonode.hostAliases" (dict "root" $ "component" "django") | nindent 6 }}
       volumes:
-        {{- if .Values.services.django.uwsgi.override }}
+        {{- if .Values.configs.uwsgi.config }}
         - name: uwsgi
           configMap:
             name: {{ include "geonode.uwsgi-override" . }}

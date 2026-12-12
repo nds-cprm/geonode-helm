@@ -278,6 +278,23 @@ configs:
       -DALLOW_ENV_PARAMETRIZATION=true 
       -Xbootclasspath/a:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/marlin-0.9.3-Unsafe.jar 
       -Dsun.java2d.renderer=org.marlin.pisces.MarlinRenderingEngine
+  uwsgi:
+    # uWSGI options added to the uwsgi.ini of the image, in a second --ini: each one replaces the option of the
+    # image file, and the rest of that file stays (chdir, module, the cheaper algorithm...). A list becomes one
+    # line per item. Empty map: only the image file. The values of the images (GeoNode 5.0.3, geonode-project,
+    # opengeosgb): processes 128, cheaper 8, cheaper-initial 16, cheaper-step 16, reload-on-rss 2048 (MB),
+    # harakiri 600, max-requests 1000, max-worker-lifetime 3600. The worst case of memory is about
+    # processes x reload-on-rss, far above any pod limit: size the workers with the django resources (see
+    # examples/resources.yaml). With processes, set cheaper and cheaper-initial too. No cron options: schedule
+    # with Kubernetes CronJobs.
+    config:
+      # The uwsgi.ini of the official image and of geonode-project has "logto = /var/log/geonode.log": the uWSGI
+      # and Django log goes to a file in the container, out of "kubectl logs", and grows until the pod restarts.
+      logto: /dev/stdout
+      # processes: 8
+      # cheaper: 2
+      # cheaper-initial: 4
+      # reload-on-rss: 640
   celery:
     # Used only when redis.enabled is false. They go to a Secret, never to the ConfigMap.
     # Set existingSecret instead to use a Secret with the keys BROKER_URL and CELERY_RESULT_BACKEND.
@@ -489,8 +506,6 @@ services:
 
   django:
     servicePort: 8000
-    uwsgi:
-      override: false
     image:
       repository: docker.io/geonode/geonode
       pullPolicy: IfNotPresent

@@ -16,11 +16,15 @@ services:
         memory: 512Mi
 
   django:
-    # O uWSGI do chart começa com 16 workers (cheaper-initial) e cada um reinicia ao passar de 2 GiB (reload-on-rss).
-    # Os workers não são configuráveis pelos values hoje; meça o consumo antes de baixar estes números.
+    # Acompanha configs.uwsgi.config, mais abaixo. Medido no minikube (GeoNode 5.0.3 e opengeosgb 1.0.0, mesmos números):
+    #   - parado com 2 workers: 0,7 GiB (master do uWSGI ~260 MiB e cache de arquivos ~420 MiB);
+    #   - cada worker ocupado soma ~0,16 GiB de memória própria (RSS ~250 MiB, dos quais ~100 MiB compartilhados);
+    #   - 16 workers sob carga: ~3 GiB. A CPU satura antes: ~0,3 core por worker ocupado, e com 6 vCPUs as
+    #     requisições por segundo param de crescer a partir de 8 clientes.
+    # Conta para o limite: 0,7 GiB + processes x (reload-on-rss - 100 MiB). Com 12 workers e 512: ~5,5 GiB.
     resources:
       requests:
-        cpu: 500m
+        cpu: "1"
         memory: 3Gi
       limits:
         memory: 6Gi
@@ -44,6 +48,22 @@ services:
         memory: 6Gi
 
 configs:
+  uwsgi:
+    # Junta-se ao default do chart (logto: /dev/stdout). Os valores da imagem são 8 a 128 workers, 16 na partida e
+    # reload-on-rss de 2048 MiB: sem estes ajustes, o pior caso passa de qualquer limite razoável.
+    #   - processes: máximo de workers. Mais de 2 a 3 por core disponível só aumenta a latência;
+    #   - cheaper e cheaper-initial: mínimo e partida; o render exige os dois junto com processes;
+    #   - cheaper-step: workers criados de cada vez (a imagem cria 16);
+    #   - reload-on-rss: reinicia o worker que passar desse RSS em MiB, contra vazamento. O maior visto foi 260.
+    # Homologação: processes 8, requests 500m/2Gi e limite 5Gi. Produção: processes 16, cheaper 4, requests 2/4Gi e
+    # limite 8Gi. Mais réplicas do django ainda não foram testadas (veja "Escala e HPA" no README do chart).
+    config:
+      processes: 12
+      cheaper: 2
+      cheaper-initial: 4
+      cheaper-step: 2
+      reload-on-rss: 512
+
   backupRestore:
     # O "manage.py backup" exporta o banco e compacta o data dir do GeoServer e os arquivos enviados
     resources:

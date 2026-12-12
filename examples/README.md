@@ -137,12 +137,13 @@ Em homologação e produção, comece pelo [`resources.yaml`](resources.yaml) e 
 | Componente | requests | limits |
 |---|---|---|
 | nginx | 100m / 128Mi | 512Mi |
-| django | 500m / 3Gi | 6Gi |
+| django (com `configs.uwsgi.config`: 12 workers, `reload-on-rss: 512`) | 1 CPU / 3Gi | 6Gi |
 | celery | 500m / 2Gi | 6Gi |
 | GeoServer | 1 CPU / 5Gi | 6Gi |
 | backup (`configs.backupRestore.resources`) | 250m / 1Gi | 4Gi |
 
 - **Sem limite de CPU** no django, no celery e no GeoServer: causa throttling na JVM e no uWSGI sem proteger nada.
+- **Workers do django:** a memória acompanha o número de workers ocupados. Medido no minikube, nos dois modos: 0,7 GiB parado e ~0,16 GiB por worker ocupado (~3 GiB com 16). Para o limite, conte 0,7 GiB + `processes` × (`reload-on-rss` − 100 MiB). A CPU satura antes da memória: ~0,3 core por worker ocupado. Sugestões: homologação com 8 workers, 500m / 2Gi e limite de 5Gi; produção com 16 workers (`cheaper: 4`), 2 CPUs / 4Gi e limite de 8Gi.
 - **HPA:** o render falha quando `autoscaling.enabled` está ligado e falta `requests` (ou `limits`) do recurso usado como meta, porque o HPA não calcula o uso sem eles.
 - **`ResourceQuota`:** num namespace com cota de CPU ou memória, todo container precisa de `resources`, inclusive o backup.
 
