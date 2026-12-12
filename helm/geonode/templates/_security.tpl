@@ -33,11 +33,15 @@ Image of the small utility containers (wait-for-* init containers and the helm t
 {{- end }}
 
 {{/*
-Utility init container fields: image, pull policy and security context.
+Utility init container fields: image, pull policy, security context and resources.
 */}}
 {{- define "geonode.utilityContainer" -}}
 image: {{ include "geonode.utilityImage" . }}
 imagePullPolicy: {{ .Values.utilityImage.pullPolicy }}
 securityContext:
   {{- include "geonode.securityContext" (dict "root" . "context" .Values.utilityImage.securityContext) | nindent 2 }}
+{{- with .Values.utilityImage.resources }}
+resources:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
 {{- end }}

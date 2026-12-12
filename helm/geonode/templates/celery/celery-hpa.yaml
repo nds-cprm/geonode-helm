@@ -2,6 +2,7 @@
 {{- $labels := include "celery.labels" . -}}
 {{- with .Values.services.celery }}
 {{- if .autoscaling.enabled }}
+{{- include "geonode.checkAutoscaling" (dict "name" "celery" "service" .) }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

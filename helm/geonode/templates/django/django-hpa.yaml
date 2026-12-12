@@ -2,6 +2,7 @@
 {{- $labels := include "django.labels" . -}}
 {{- with .Values.services.django }}
 {{- if .autoscaling.enabled }}
+{{- include "geonode.checkAutoscaling" (dict "name" "django" "service" .) }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

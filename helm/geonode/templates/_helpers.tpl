@@ -379,3 +379,20 @@ which may redefine LANGUAGES.
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+Fails the render when the HPA of a component uses a metric whose resource has no requests (or limits, copied to
+requests by Kubernetes): the HPA cannot compute the utilization and never scales.
+Usage: include "geonode.checkAutoscaling" (dict "name" "django" "service" .Values.services.django)
+*/}}
+{{- define "geonode.checkAutoscaling" -}}
+{{- $s := .service -}}
+{{- $res := $s.resources | default dict -}}
+{{- $req := $res.requests | default dict -}}
+{{- $lim := $res.limits | default dict -}}
+{{- range $metric, $key := dict "cpu" "targetCPUUtilizationPercentage" "memory" "targetMemoryUtilizationPercentage" }}
+{{- if and (index $s.autoscaling $key) (not (or (index $req $metric) (index $lim $metric))) }}
+{{- fail (printf "services.%s.autoscaling.%s is set but services.%s.resources has no requests.%s (or limits.%s): the HPA cannot compute the utilization. Set the resources or unset the target" $.name $key $.name $metric $metric) -}}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -13,6 +13,8 @@ Arquivos de values para subir o GeoNode num cluster de laboratório, sem nenhuma
 
 O Redis, o memcached e o PostgreSQL com PostGIS vêm embutidos no chart (subcharts), o que serve para laboratório. Em produção, use um PostgreSQL externo (`postgresql.enabled: false` e `configs.postgres.host`) e os `existingSecret`, que estão descritos no `values.yaml`.
 
+Para homologação e produção há ainda [`resources.yaml`](resources.yaml), com `requests` e `limits` sugeridos para cada componente e o heap do GeoServer proporcional ao limite do container. Veja [Recursos](#recursos).
+
 Os comandos abaixo rodam na raiz do repositório.
 
 ## 1. Gerar as senhas
@@ -123,6 +125,55 @@ Para remover tudo:
 helm uninstall geonode -n geonode
 kubectl delete namespace geonode      # remove também os PVCs e os dados
 ```
+
+## Recursos
+
+O chart deixa `resources: {}` no django, no celery, no GeoServer e no nginx: os pods ficam BestEffort, o que basta no laboratório. Com o padrão, só recebem `resources` os init containers e os pods do `helm test` (`utilityImage.resources`) e o Redis, o memcached e o PostgreSQL embutidos.
+
+Em homologação e produção, comece pelo [`resources.yaml`](resources.yaml) e ajuste com medições (`kubectl top pods`), em uso normal e durante uploads grandes:
+
+| Componente | requests | limits |
+|---|---|---|
+| nginx | 100m / 128Mi | 512Mi |
+| django | 500m / 3Gi | 6Gi |
+| celery | 500m / 2Gi | 6Gi |
+| GeoServer | 1 CPU / 5Gi | 6Gi |
+| backup (`configs.backupRestore.resources`) | 250m / 1Gi | 4Gi |
+
+- **Sem limite de CPU** no django, no celery e no GeoServer: causa throttling na JVM e no uWSGI sem proteger nada.
+- **HPA:** o render falha quando `autoscaling.enabled` está ligado e falta `requests` (ou `limits`) do recurso usado como meta, porque o HPA não calcula o uso sem eles.
+- **`ResourceQuota`:** num namespace com cota de CPU ou memória, todo container precisa de `resources`, inclusive o backup.
+
+### Heap do GeoServer proporcional ao pod
+
+O default do chart fixa o heap em `-Xms4G -Xmx4G`. Com limite de memória de 4Gi, o container é morto (OOMKill) quando o heap enche, porque a JVM usa memória além do heap (metaspace, threads, buffers nativos). Em vez de manter o `-Xmx` e o limite em sincronia, o `resources.yaml` faz o heap acompanhar o limite:
+
+```yaml
+services:
+  geoserver:
+    resources:
+      requests: {cpu: "1", memory: 5Gi}
+      limits: {memory: 6Gi}
+configs:
+  geoserver:
+    javaOpts: >-
+      -Djava.awt.headless=true
+      -XX:InitialRAMPercentage=70
+      -XX:MaxRAMPercentage=70
+      ...demais opções do default do chart, sem -Xms e -Xmx...
+```
+
+Medido com a imagem `opengeosgb-geoserver:2.28.6` (JDK 17):
+
+| Limite de memória do container | Heap |
+|---|---|
+| 6Gi | 4,2 GiB |
+| 8Gi | 5,6 GiB |
+| sem limite, nó de 32 GiB | 21 GiB |
+
+- **Tire o `-Xms` e o `-Xmx`.** Se ficarem, eles valem e o percentual é ignorado (com `-Xmx2G` e limite de 6Gi, o heap ficou em 2 GiB).
+- **Sempre com limite de memória.** Sem ele, a JVM calcula o heap sobre a memória do nó.
+- **A lista inteira:** o `GEOSERVER_JAVA_OPTS` substitui todo o `JAVA_OPTS` da imagem, por isso o exemplo repete as outras opções do default do chart.
 
 ## Testes
 

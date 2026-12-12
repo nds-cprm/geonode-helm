@@ -1,0 +1,94 @@
+# Recursos sugeridos para homologação e produção. Não serve para laboratório: só os requests somam uns 11 GiB.
+# Use como ponto de partida e ajuste com medições (kubectl top pods), em uso normal e durante uploads grandes.
+# Passe depois dos arquivos de modo e plataforma, porque este arquivo também troca o javaOpts do GeoServer:
+#   helm install ... -f examples/values-opengeosgb.yaml -f <plataforma> -f examples/resources.yaml -f <segredos>
+#
+# Sem limite de CPU no django, no celery e no GeoServer: o limite de CPU causa throttling na JVM e no uWSGI sem
+# proteger nada. O limite de memória fica, para um vazamento não derrubar o nó.
+
+services:
+  nginx:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+  django:
+    # O uWSGI do chart começa com 16 workers (cheaper-initial) e cada um reinicia ao passar de 2 GiB (reload-on-rss).
+    # Os workers não são configuráveis pelos values hoje; meça o consumo antes de baixar estes números.
+    resources:
+      requests:
+        cpu: 500m
+        memory: 3Gi
+      limits:
+        memory: 6Gi
+
+  celery:
+    # O consumo acompanha o autoscale dos workers (configs.celery.worker e configs.celery.harvester). O
+    # max-memory-per-child só é verificado depois de cada tarefa, então uma tarefa grande passa dele.
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        memory: 6Gi
+
+  geoserver:
+    resources:
+      requests:
+        cpu: "1"
+        memory: 5Gi
+      limits:
+        memory: 6Gi
+
+configs:
+  backupRestore:
+    # O "manage.py backup" exporta o banco e compacta o data dir do GeoServer e os arquivos enviados
+    resources:
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        memory: 4Gi
+
+  geoserver:
+    # Heap proporcional ao limite de memória do container, no lugar do -Xms4G -Xmx4G fixo do chart. Com 70%,
+    # sobram 30% para metaspace, threads, buffers nativos e o cache de tiles em memória. Medido com a imagem
+    # opengeosgb-geoserver 2.28.6 (JDK 17):
+    #   limite 6Gi -> heap de 4,2 GiB; limite 8Gi -> heap de 5,6 GiB.
+    # Cuidados:
+    #   - tire o -Xms e o -Xmx: se ficarem, eles valem e o percentual é ignorado;
+    #   - só use com services.geoserver.resources.limits.memory definido. Sem limite, a JVM calcula o heap sobre a
+    #     memória do nó (num nó de 32 GiB, 21 GiB de heap);
+    #   - o GEOSERVER_JAVA_OPTS substitui o JAVA_OPTS da imagem inteiro, então a lista abaixo repete as demais opções
+    #     do default do chart. Confira com a versão do chart em uso.
+    javaOpts: >-
+      -Djava.awt.headless=true
+      -XX:InitialRAMPercentage=70
+      -XX:MaxRAMPercentage=70
+      -Dgwc.context.suffix=gwc
+      -XX:+UnlockDiagnosticVMOptions
+      -XX:+LogVMOutput
+      -XX:LogFile=/var/log/jvm.log
+      -XX:PerfDataSamplingInterval=500
+      -XX:SoftRefLRUPolicyMSPerMB=36000
+      -XX:-UseGCOverheadLimit
+      -XX:ParallelGCThreads=4
+      -Dfile.encoding=UTF8
+      -Djavax.servlet.request.encoding=UTF-8
+      -Djavax.servlet.response.encoding=UTF-8
+      -Duser.timezone=GMT
+      -Dorg.geotools.shapefile.datetime=false
+      -DGS-SHAPEFILE-CHARSET=UTF-8
+      -DGEOSERVER_CSRF_DISABLED=true
+      -DPRINT_BASE_URL={geoserver_ui}/geoserver/pdf
+      -DALLOW_ENV_PARAMETRIZATION=true
+      -Xbootclasspath/a:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/marlin-0.9.3-Unsafe.jar
+      -Dsun.java2d.renderer=org.marlin.pisces.MarlinRenderingEngine
+
+# Redis, memcached e PostgreSQL embutidos já vêm com resources no values.yaml do chart. Ajuste aqui só se precisar:
+# redis:
+#   master:
+#     resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}

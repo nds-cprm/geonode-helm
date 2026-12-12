@@ -90,6 +90,10 @@ spec:
                 {{- end }}
               securityContext:
                 {{- toYaml .Values.services.django.securityContext | nindent 18 }}
+              {{- with .Values.configs.backupRestore.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
               volumeMounts:
                 {{- if .Values.configs.django.settings.override }}
                 - name: local-settings

@@ -108,6 +108,10 @@ configs:
       days: 30
       # Always keep at least the newest keepLast complete backups
       keepLast: 3
+    # Resources of the backup CronJob container. "manage.py backup" dumps the database and zips the GeoServer
+    # data dir and the uploaded files, so it may need as much memory as django. Required in namespaces with a
+    # ResourceQuota on cpu or memory. See examples/resources.yaml.
+    resources: {}
     # Rendered into the settings.ini of "manage.py backup" (GeoNode 5.x), see
     # geonode/br/management/commands/settings_docker_sample.ini
     config:
@@ -448,6 +452,9 @@ services:
       # runAsNonRoot: true
       # runAsUser: 0
 
+    # Set requests at least in shared clusters: without them the scheduler reserves nothing, the pods are the first
+    # evicted under memory pressure, autoscaling cannot work and a namespace ResourceQuota on cpu or memory refuses
+    # the pod. Suggested values for staging and production in examples/resources.yaml.
     resources: {}
       # We usually recommend not to specify default resources and to leave this as a conscious
       # choice for the user. This also increases chances charts run on environments with little
@@ -462,6 +469,7 @@ services:
     
     replicaCount: 1
 
+    # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -510,6 +518,9 @@ services:
       # runAsNonRoot: true
       # runAsUser: 0
 
+    # Set requests at least in shared clusters: without them the scheduler reserves nothing, the pods are the first
+    # evicted under memory pressure, autoscaling cannot work and a namespace ResourceQuota on cpu or memory refuses
+    # the pod. Suggested values for staging and production in examples/resources.yaml.
     resources: {}
       # We usually recommend not to specify default resources and to leave this as a conscious
       # choice for the user. This also increases chances charts run on environments with little
@@ -524,6 +535,7 @@ services:
     
     replicaCount: 1
 
+    # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -569,6 +581,9 @@ services:
       # runAsNonRoot: true
       # runAsUser: 0
 
+    # Set requests at least in shared clusters: without them the scheduler reserves nothing, the pods are the first
+    # evicted under memory pressure, autoscaling cannot work and a namespace ResourceQuota on cpu or memory refuses
+    # the pod. Suggested values for staging and production in examples/resources.yaml.
     resources: {}
       # We usually recommend not to specify default resources and to leave this as a conscious
       # choice for the user. This also increases chances charts run on environments with little
@@ -583,6 +598,7 @@ services:
     
     replicaCount: 1
 
+    # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -651,6 +667,9 @@ services:
       # runAsNonRoot: true
       # runAsUser: 0
 
+    # Set requests at least in shared clusters: without them the scheduler reserves nothing, the pods are the first
+    # evicted under memory pressure, autoscaling cannot work and a namespace ResourceQuota on cpu or memory refuses
+    # the pod. Suggested values for staging and production in examples/resources.yaml.
     resources: {}
       # We usually recommend not to specify default resources and to leave this as a conscious
       # choice for the user. This also increases chances charts run on environments with little
@@ -665,6 +684,7 @@ services:
     
     replicaCount: 1
 
+    # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -681,6 +701,15 @@ services:
 redis:
   enabled: true
   architecture: standalone
+  # Explicit resources replace the subchart "nano" preset (150m CPU limit, 192Mi), too small for the Celery broker
+  # and results under load
+  master:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
   # Only the pods of this release (org.geonode/network label) reach Redis, not the whole cluster
   networkPolicy:
     allowExternal: false
@@ -708,6 +737,14 @@ memcached:
                 org.geonode/network: "{{ .Release.Name }}-{{ .Release.Namespace }}"
   image:
     repository: bitnamilegacy/memcached
+  # Explicit resources replace the subchart "nano" preset. The image default cache is 64MB; raise the memory
+  # together with the cache size (extraEnvVars: [{name: MEMCACHED_CACHE_SIZE, value: "<MB>"}]).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      memory: 128Mi
   auth:
     enabled: false
     username: blah
@@ -722,6 +759,13 @@ postgresql:
     # Required when postgresql.enabled (or auth.existingSecret, a Secret of the subchart)
     postgresPassword: ""
   primary:
+    # Explicit resources replace the subchart "nano" preset (192Mi), too small for PostGIS
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
     # Only the pods of this release (org.geonode/network label) reach the bundled PostgreSQL
     networkPolicy:
       allowExternal: false
@@ -758,6 +802,14 @@ utilityImage:
       drop: ["ALL"]
     seccompProfile:
       type: RuntimeDefault
+  # Also used by the wait-for-dbs init container of django (django image, pg_isready loop). Small values so the
+  # pods are accepted in namespaces with a ResourceQuota on cpu or memory.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
 
 global:
   # Bitnami Legacy
