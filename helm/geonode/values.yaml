@@ -7,8 +7,15 @@ nameOverride: ""
 # override geonode.fullname
 fullnameOverride: ""
 
+# NetworkPolicies of the GeoNode components (templates/geonode-networkpolicy.yaml). Enabled, the pods of this release
+# accept connections only from each other, and nginx also from the ingress controller. Ingress only: egress is open.
 networkPolicy:
   enabled: false
+  # Peers (NetworkPolicyPeer) allowed to reach nginx: the ingress controller. Empty: on OpenShift, the router
+  # namespaces (policy-group.network.openshift.io/ingress and .../host-network); elsewhere it is required, e.g.
+  #   ingress-nginx:           [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}]
+  #   k3s / Rancher (Traefik): [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}]
+  ingressFrom: []
 
 serviceAccount:
   # Specifies whether a service account should be created
@@ -672,6 +679,14 @@ services:
 redis:
   enabled: true
   architecture: standalone
+  # Only the pods of this release (org.geonode/network label) reach Redis, not the whole cluster
+  networkPolicy:
+    allowExternal: false
+    extraIngress:
+      - from:
+          - podSelector:
+              matchLabels:
+                org.geonode/network: "{{ .Release.Name }}-{{ .Release.Namespace }}"
   auth:
     # Required (or auth.existingSecret, a Secret with the key auth.existingSecretPasswordKey). The Redis port is
     # reachable from the whole cluster (the subchart NetworkPolicy has no source filter), so use a strong password;
@@ -681,6 +696,14 @@ redis:
 
 memcached:
   enabled: true
+  # Only the pods of this release (org.geonode/network label) reach memcached
+  networkPolicy:
+    allowExternal: false
+    extraIngress:
+      - from:
+          - podSelector:
+              matchLabels:
+                org.geonode/network: "{{ .Release.Name }}-{{ .Release.Namespace }}"
   image:
     repository: bitnamilegacy/memcached
   auth:
@@ -697,6 +720,14 @@ postgresql:
     # Required when postgresql.enabled (or auth.existingSecret, a Secret of the subchart)
     postgresPassword: ""
   primary:
+    # Only the pods of this release (org.geonode/network label) reach the bundled PostgreSQL
+    networkPolicy:
+      allowExternal: false
+      extraIngress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  org.geonode/network: "{{ .Release.Name }}-{{ .Release.Namespace }}"
     initdb:
       # Secret with the init script (templates/postgresql/geonode-initdb-secret.yaml), rendered with tpl.
       # It creates the users, the databases from configs.postgres and the postgis extension.

@@ -1,15 +1,59 @@
+{{- /*
+Opt-in policies for the GeoNode components (django, celery, GeoServer, nginx, the backup Job and the "helm test" pods,
+all labeled org.<chart>/network: <release>-<namespace>). Ingress only: egress stays open (external databases, SMTP,
+LDAP, remote services). Traffic from the node (kubelet probes) is always allowed by Kubernetes.
+The bundled Redis, PostgreSQL and memcached have their own policies (subcharts), limited to the same label by the
+networkPolicy.extraIngress entries in values.yaml, whether or not this is enabled.
+*/ -}}
 {{- if .Values.networkPolicy.enabled }}
+{{- $label := printf "org.%s/network" .Chart.Name }}
+{{- $value := printf "%s-%s" .Release.Name .Release.Namespace }}
+{{- $from := .Values.networkPolicy.ingressFrom }}
+{{- if not $from }}
+{{- if include "geonode.isOpenShift" . }}
+{{- $from = list
+  (dict "namespaceSelector" (dict "matchLabels" (dict "policy-group.network.openshift.io/ingress" "")))
+  (dict "namespaceSelector" (dict "matchLabels" (dict "policy-group.network.openshift.io/host-network" ""))) }}
+{{- else }}
+{{- fail "networkPolicy.ingressFrom is required outside OpenShift: the peers of the ingress controller, e.g. [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}]" }}
+{{- end }}
+{{- end }}
+# Pods of this release accept connections only from the other pods of this release
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-{{ .Release.Namespace }}
+  name: {{ $value }}
+  labels:
+    {{- include "geonode.labels" . | nindent 4 }}
 spec:
+  podSelector:
+    matchLabels:
+      {{ $label }}: {{ $value }}
+  policyTypes:
+    - Ingress
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              org.{{ .Chart.Name }}/network: {{ .Release.Name }}-{{ .Release.Namespace }}
+              {{ $label }}: {{ $value }}
+---
+# nginx also accepts the ingress controller (OpenShift: the router), on its HTTP and HTTPS ports
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "nginx.fullname" . }}-ingress
+  labels:
+    {{- include "nginx.labels" . | nindent 4 }}
+spec:
   podSelector:
     matchLabels:
-      org.{{ .Chart.Name }}/network: {{ .Release.Name }}-{{ .Release.Namespace }}
+      {{- include "nginx.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- toYaml $from | nindent 8 }}
+      ports:
+        - port: http-alt
+        - port: https-alt
 {{- end }}

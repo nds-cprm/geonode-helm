@@ -36,3 +36,9 @@ volumes:
   geoserverData: {storage: {size: 2Gi}}
   backupRestore: {storage: {size: 2Gi}}
   tmp: {storage: {size: 1Gi}}
+
+# NetworkPolicy (opcional; o CNI padrão do minikube não aplica as regras, use "minikube start --cni=calico"):
+# networkPolicy:
+#   enabled: true
+#   ingressFrom:
+#     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
