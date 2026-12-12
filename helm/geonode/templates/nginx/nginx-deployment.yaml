@@ -63,7 +63,7 @@ spec:
             #   readOnly: true
           {{- end }}
       initContainers:
-        - name: wait-for-geoserevr
+        - name: wait-for-geoserver
           {{- include "geonode.utilityContainer" . | nindent 10 }}
           command: 
             - 'sh'

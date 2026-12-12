@@ -251,6 +251,10 @@ configs:
       backoffFactor: 0.3
       poolMaxSize: 10
       poolConnections: 10
+    # Replaces the whole JAVA_OPTS of the GeoServer image. {siteurl} becomes the public site URL
+    # (<scheme>://<hostname>): PRINT_BASE_URL must be public, because the printing module builds with it the URLs
+    # of pdf/info.json that the browser calls (MapStore print). See examples/resources.yaml for a heap
+    # proportional to the container memory limit.
     javaOpts: >-
       -Djava.awt.headless=true 
       -Xms4G 
@@ -270,7 +274,7 @@ configs:
       -Dorg.geotools.shapefile.datetime=false 
       -DGS-SHAPEFILE-CHARSET=UTF-8 
       -DGEOSERVER_CSRF_DISABLED=true 
-      -DPRINT_BASE_URL={geoserver_ui}/geoserver/pdf 
+      -DPRINT_BASE_URL={siteurl}/geoserver/pdf 
       -DALLOW_ENV_PARAMETRIZATION=true 
       -Xbootclasspath/a:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/marlin-0.9.3-Unsafe.jar 
       -Dsun.java2d.renderer=org.marlin.pisces.MarlinRenderingEngine

@@ -111,6 +111,7 @@ data:
   GEOSERVER_PUBLIC_LOCATION: {{ $httpScheme }}://{{ include "geonode.hostname" . }}/geoserver/
   GEOSERVER_LOCATION: {{ include "geoserver.internalPath" . }}
 
+  {{- $siteURL := printf "%s://%s" $httpScheme (include "geonode.hostname" .) }}
   {{- with .Values.configs.geoserver }}
   OGC_REQUEST_TIMEOUT: {{ .ogcRequest.timeout | quote }}
   OGC_REQUEST_MAX_RETRIES: {{ .ogcRequest.maxRetries | quote }}
@@ -121,7 +122,9 @@ data:
   # Java Options & Memory
   ENABLE_JSONP: 'True'
   outFormat: text/javascript
-  GEOSERVER_JAVA_OPTS: {{ .javaOpts | quote }}
+  # {siteurl} is the public site URL, as in the .env.sample of GeoNode (create-envfile.py). {geoserver_ui}, from
+  # the GeoNode docs, gets the same value: the image entrypoint replaces neither.
+  GEOSERVER_JAVA_OPTS: {{ .javaOpts | replace "{siteurl}" $siteURL | replace "{geoserver_ui}" $siteURL | quote }}
   {{- end }}
 
   # #################

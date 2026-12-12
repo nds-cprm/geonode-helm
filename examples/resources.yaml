@@ -63,7 +63,8 @@ configs:
     #   - só use com services.geoserver.resources.limits.memory definido. Sem limite, a JVM calcula o heap sobre a
     #     memória do nó (num nó de 32 GiB, 21 GiB de heap);
     #   - o GEOSERVER_JAVA_OPTS substitui o JAVA_OPTS da imagem inteiro, então a lista abaixo repete as demais opções
-    #     do default do chart. Confira com a versão do chart em uso.
+    #     do default do chart. Confira com a versão do chart em uso;
+    #   - o chart troca {siteurl} pela URL pública do site, usada pela impressão de mapas (PRINT_BASE_URL).
     javaOpts: >-
       -Djava.awt.headless=true
       -XX:InitialRAMPercentage=70
@@ -83,7 +84,7 @@ configs:
       -Dorg.geotools.shapefile.datetime=false
       -DGS-SHAPEFILE-CHARSET=UTF-8
       -DGEOSERVER_CSRF_DISABLED=true
-      -DPRINT_BASE_URL={geoserver_ui}/geoserver/pdf
+      -DPRINT_BASE_URL={siteurl}/geoserver/pdf
       -DALLOW_ENV_PARAMETRIZATION=true
       -Xbootclasspath/a:/usr/local/tomcat/webapps/geoserver/WEB-INF/lib/marlin-0.9.3-Unsafe.jar
       -Dsun.java2d.renderer=org.marlin.pisces.MarlinRenderingEngine

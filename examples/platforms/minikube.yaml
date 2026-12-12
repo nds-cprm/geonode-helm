@@ -28,6 +28,7 @@ configs:
       -Dfile.encoding=UTF8 -Djavax.servlet.request.encoding=UTF-8 -Djavax.servlet.response.encoding=UTF-8
       -Duser.timezone=GMT -Dorg.geotools.shapefile.datetime=false -DGS-SHAPEFILE-CHARSET=UTF-8
       -DGEOSERVER_CSRF_DISABLED=true -DALLOW_ENV_PARAMETRIZATION=true
+      -DPRINT_BASE_URL={siteurl}/geoserver/pdf
 
 # A StorageClass padrão (standard, hostPath) aceita ReadWriteMany num nó só: os volumes ficam como no chart.
 volumes:

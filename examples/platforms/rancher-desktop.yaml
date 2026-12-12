@@ -22,6 +22,7 @@ configs:
       -Dfile.encoding=UTF8 -Djavax.servlet.request.encoding=UTF-8 -Djavax.servlet.response.encoding=UTF-8
       -Duser.timezone=GMT -Dorg.geotools.shapefile.datetime=false -DGS-SHAPEFILE-CHARSET=UTF-8
       -DGEOSERVER_CSRF_DISABLED=true -DALLOW_ENV_PARAMETRIZATION=true
+      -DPRINT_BASE_URL={siteurl}/geoserver/pdf
 
 # A StorageClass padrão do k3s (local-path) só aceita ReadWriteOnce. Num nó só, os pods que dividem
 # um volume (django, celery, geoserver) rodam no mesmo nó e o montam juntos.
