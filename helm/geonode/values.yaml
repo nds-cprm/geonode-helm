@@ -47,6 +47,11 @@ configs:
   # extraEnv:
   #   SECURE_HSTS_SECONDS: "31536000"
   extraEnv: {}
+  # Official GeoNode with the MapStore client: geonode/settings.py keeps only the MapStore languages (de-de, en-us,
+  # es-es, fr-fr, it-it) that contain one of these codes, and drops the others silently. languageCode must be one
+  # of the kept languages (or its first part, e.g. en), or Django refuses to start (translation.E004): the chart
+  # fails at render time in that case. geonode-project images (e.g. opengeosgb) that redefine LANGUAGES in their
+  # settings, and configs.django.settings.override, are not checked.
   languages:
     - name: English
       code: en-us

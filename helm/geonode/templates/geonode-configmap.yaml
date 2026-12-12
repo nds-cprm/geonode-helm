@@ -22,10 +22,11 @@ data:
   INVOKE_LOG_STDOUT: {{ .Values.configs.invokeLogStdout | toString | title | quote }}
 
   # Django
+  {{- include "geonode.checkLanguages" . }}
   {{- if .Values.configs.languages }}
-  LANGUAGES: {{ range .Values.configs.languages -}}('{{ .code }}', '{{ .name }}'), {{ end }}
+  LANGUAGES: {{ include "geonode.pyLanguages" .Values.configs.languages | quote }}
   {{- end }}
-  LANGUAGE_CODE: {{ .Values.configs.languageCode }}  
+  LANGUAGE_CODE: {{ required "configs.languageCode is required" .Values.configs.languageCode | toString | quote }}
   
   DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (include "geonode.appPackage" .) ( .Values.configs.django.settings.override | ternary "local_settings" "settings" ) }}
 

@@ -10,7 +10,8 @@ configs:
   geonodeProject:
     name: geonode
     isGeoNodeProject: false
-  # No modo oficial, pt-br derruba o django (translation.E004, item 20 das pendências): use en ou en-us.
+  # No modo oficial, o settings.py do GeoNode só aceita de-de, en-us, es-es, fr-fr e it-it (cliente MapStore).
+  # Outro languageCode, como pt-br, faz o render do chart falhar (o django não subiria: translation.E004).
   languageCode: en-us
   admin:
     user: admin

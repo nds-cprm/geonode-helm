@@ -306,3 +306,65 @@ Memcached service - hostname
 {{- printf "%s-memcached.%s.svc.cluster.local:%s" .Release.Name .Release.Namespace $memcachedPort -}}
 {{- end }}
 {{- end }}
+
+{{/*
+configs.languages as the Python literal read by the settings (ast.literal_eval): a tuple of (code, name)
+pairs, with a trailing comma so that one language is still a tuple. Quotes and backslashes are escaped.
+*/}}
+{{- define "geonode.pyLanguages" -}}
+{{- $items := list -}}
+{{- range . -}}
+{{- $code := include "geonode.pyString" (required "configs.languages: every entry needs a code" .code) -}}
+{{- $name := include "geonode.pyString" (required "configs.languages: every entry needs a name" .name) -}}
+{{- $items = append $items (printf "(%s, %s)" $code $name) -}}
+{{- end -}}
+{{- printf "%s," (join ", " $items) -}}
+{{- end }}
+
+{{- define "geonode.pyString" -}}
+{{- printf "'%s'" (toString . | replace "\\" "\\\\" | replace "'" "\\'") -}}
+{{- end }}
+
+{{/*
+Official GeoNode with the MapStore client: geonode/settings.py keeps only the MapStore languages
+(de-de, en-us, es-es, fr-fr, it-it) that contain one of the configs.languages codes as a substring
+(all five when configs.languages is empty), and Django refuses a LANGUAGE_CODE outside them
+(translation.E004, the django pod does not start). Fails at render time with the same rule:
+LANGUAGE_CODE, or its part before a hyphen, must be one of the kept codes, or a kept code must start
+with that part and a hyphen. Skipped for geonode-project images and with configs.django.settings.override,
+which may redefine LANGUAGES.
+*/}}
+{{- define "geonode.checkLanguages" -}}
+{{- $c := .Values.configs -}}
+{{- if and (not $c.geonodeProject.isGeoNodeProject) (eq ($c.gisClient.layerPreviewLibrary | default "mapstore") "mapstore") (not $c.django.settings.override) -}}
+{{- $mapstore := list "de-de" "en-us" "es-es" "fr-fr" "it-it" -}}
+{{- $kept := list -}}
+{{- range $ms := $mapstore -}}
+{{- if not $c.languages -}}
+{{- $kept = append $kept $ms -}}
+{{- else -}}
+{{- range $c.languages -}}
+{{- if and (contains (toString .code) $ms) (not (has $ms $kept)) -}}
+{{- $kept = append $kept $ms -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $code := lower (toString $c.languageCode) -}}
+{{- $parts := splitList "-" $code -}}
+{{- $candidates := list -}}
+{{- range $i, $_ := $parts -}}
+{{- $candidates = append $candidates (join "-" (slice $parts 0 (add1 $i))) -}}
+{{- end -}}
+{{- $ok := false -}}
+{{- range $candidates -}}
+{{- if has . $kept -}}{{- $ok = true -}}{{- end -}}
+{{- end -}}
+{{- range $kept -}}
+{{- if hasPrefix (printf "%s-" (first $parts)) . -}}{{- $ok = true -}}{{- end -}}
+{{- end -}}
+{{- if not $ok -}}
+{{- fail (printf "configs.languageCode %q is not available in the official GeoNode with the MapStore client: geonode/settings.py keeps only de-de, en-us, es-es, fr-fr and it-it, and with these configs.languages only [%s] remain, so Django refuses it (translation.E004). Use one of them (e.g. en or en-us), a geonode-project image (configs.geonodeProject.isGeoNodeProject) or configs.django.settings.override to redefine LANGUAGES" (toString $c.languageCode) (join ", " $kept)) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
