@@ -1,18 +1,48 @@
+{{- /*
+"helm test" hooks, one Pod per check so that the output names the one that failed.
+They call the nginx Service inside the cluster with the public Host header (Django only accepts the hosts in
+ALLOWED_HOSTS), so they do not depend on the public DNS. The optional publicHostname check goes through the
+public address (Ingress/Route, DNS, external proxy). busybox wget: -O /dev/null because the container cannot write
+to its working directory; it fails on any HTTP error; https is not verified against a CA.
+*/ -}}
+{{- $nginx := printf "http://%s" (include "nginx.hostname" .) }}
+{{- $host := include "geonode.hostname" . }}
+{{- $checks := list
+  (dict "name" "django" "url" (printf "%s/" $nginx) "host" $host)
+  (dict "name" "geoserver" "url" (printf "%s/geoserver/ows?service=WMS&version=1.3.0&request=GetCapabilities" $nginx) "host" $host) }}
+{{- if .Values.tests.publicHostname }}
+{{- $checks = append $checks (dict "name" "public" "url" (printf "%s://%s/" (include "geonode.publicScheme" .) $host)) }}
+{{- end }}
+{{- range $checks }}
+---
 apiVersion: v1
 kind: Pod
 metadata:
-  name: "{{ include "geonode.fullname" . }}-test-connection"
+  name: {{ printf "%s-test-%s" (include "geonode.fullname" $) .name | quote }}
   labels:
-    {{- include "geonode.labels" . | nindent 4 }}
+    {{- include "geonode.labels" $ | nindent 4 }}
+    org.{{ $.Chart.Name }}/network: {{ $.Release.Name }}-{{ $.Release.Namespace }}
   annotations:
     "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
 spec:
   securityContext:
     seccompProfile:
       type: RuntimeDefault
+  restartPolicy: Never
   containers:
     - name: wget
-      {{- include "geonode.utilityContainer" . | nindent 6 }}
-      command: ['wget']
-      args: ['{{ include "geonode.hostname" . }}']
-  restartPolicy: Never
+      {{- include "geonode.utilityContainer" $ | nindent 6 }}
+      command: ["wget"]
+      args:
+        - "-q"
+        - "-O"
+        - "/dev/null"
+        - "-T"
+        - {{ $.Values.tests.timeout | default 30 | toString | quote }}
+        {{- with .host }}
+        - "--header"
+        - {{ printf "Host: %s" . | quote }}
+        {{- end }}
+        - {{ .url | quote }}
+{{- end }}

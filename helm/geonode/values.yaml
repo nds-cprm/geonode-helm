@@ -702,6 +702,14 @@ postgresql:
       # It creates the users, the databases from configs.postgres and the postgis extension.
       scriptsSecret: '{{ .Release.Name }}-geonode-initdb'
 
+# "helm test": checks GeoNode (/) and GeoServer (WMS GetCapabilities) through the nginx Service, inside the cluster,
+# with the public Host header. publicHostname adds a check of the public address (Ingress/Route, DNS and any
+# external proxy), which may not resolve from inside the cluster.
+tests:
+  publicHostname: false
+  # Seconds each request may take
+  timeout: 30
+
 # Image of the wait-for-* init containers and of the "helm test" hook.
 utilityImage:
   repository: docker.io/library/busybox

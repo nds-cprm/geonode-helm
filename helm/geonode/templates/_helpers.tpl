@@ -113,6 +113,17 @@ Backup CronJob name. CronJob names are limited to 52 characters
 {{/*
 Default host
 */}}
+{{/*
+Public URL scheme: externalProxy.proto when TLS ends outside the chart, https with ingress.tlsSecretName, else http
+*/}}
+{{- define "geonode.publicScheme" -}}
+{{- if .Values.configs.externalProxy.enabled -}}
+{{- .Values.configs.externalProxy.proto -}}
+{{- else -}}
+{{- ternary "http" "https" (empty .Values.ingress.tlsSecretName) -}}
+{{- end -}}
+{{- end }}
+
 {{- define "geonode.hostname" -}}
 {{- default (printf "%s.%s.%s" .Release.Name .Release.Namespace .Values.configs.domain) .Values.ingress.hostname }}
 {{- end }}
