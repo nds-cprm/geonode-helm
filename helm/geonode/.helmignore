@@ -32,3 +32,6 @@ notes.txt
 
 # Draft folder
 draft
+# Environment values (secrets): never inside the package. values.yaml and values.schema.json stay.
+values.*.yaml
+manifest.yml

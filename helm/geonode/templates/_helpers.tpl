@@ -144,11 +144,33 @@ Define PVC names
 Define Secret names
 */}}
 {{- define "geonode.main-secret" -}}
-{{- printf "%s-main" (include "geonode.fullname" .) }}
+{{- default (printf "%s-main" (include "geonode.fullname" .)) .Values.configs.existingSecret -}}
 {{- end }}
 
 {{- define "geonode.database-secret" -}}
-{{- printf "%s-database" (include "geonode.fullname" .) }}
+{{- default (printf "%s-database" (include "geonode.fullname" .)) .Values.configs.postgres.existingSecret -}}
+{{- end }}
+
+{{/*
+Percent-encodes a value for the user or password part of a URL (RFC 3986): urlquery turns a space into "+",
+which URL decoders keep as "+", so it becomes %20 (a literal "+" is already %2B).
+*/}}
+{{- define "geonode.urlEncode" -}}
+{{- urlquery (toString .) | replace "+" "%20" -}}
+{{- end }}
+
+{{- /*
+Fails when a password has characters that the GeoNode images cannot carry. The django
+entrypoint (invoke update, in the core and in geonode-project) writes
+GEONODE_DATABASE_PASSWORD, GEONODE_GEODATABASE_PASSWORD and GEOSERVER_ADMIN_PASSWORD into
+$HOME/.override_env with an unquoted `echo export X=value` and sources that file; the
+GeoServer images source it too and put the admin password into an XML body unescaped.
+Usage: include "geonode.imageSafePassword" (dict "value" $password "field" "configs.x.password")
+*/ -}}
+{{- define "geonode.imageSafePassword" -}}
+{{- if not (regexMatch "^[A-Za-z0-9@%+,./:=_-]+$" (toString .value)) }}
+{{- fail (printf "%s may only use letters, digits and @ %% + , . / : = _ - : the GeoNode and GeoServer entrypoints pass it through the shell (and an XML body) unquoted, so spaces, quotes, $, &, ;, #, <, > and similar characters crash the pods at boot" .field) }}
+{{- end }}
 {{- end }}
 
 {{- define "geonode.mail-secret" -}}
@@ -181,8 +203,12 @@ Credentials never go to the ConfigMap:
 {{- $credentials := "" -}}
 {{- if .Values.redis.auth.enabled -}}
 {{- $credentials = ":$(REDIS_PASSWORD)@" -}}
-{{- with .Values.redis.auth.password }}
-{{- if regexMatch "[@:/?#%\\[\\] ]" (toString .) }}
+{{- if not .Values.redis.auth.existingSecret }}
+{{- $password := required "redis.auth.password is required (or redis.auth.existingSecret): the Redis port is reachable from the whole cluster" .Values.redis.auth.password | toString }}
+{{- if eq $password "123456" }}
+{{- fail "redis.auth.password is the old public default of this chart: set a strong password" }}
+{{- end }}
+{{- if regexMatch "[@:/?#%\\[\\] ]" $password }}
 {{- fail "redis.auth.password must not contain URL special characters (@ : / ? # % [ ] or space): it is used inside the Celery broker URL" }}
 {{- end }}
 {{- end }}

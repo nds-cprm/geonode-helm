@@ -29,6 +29,27 @@ data:
   
   DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (include "geonode.appPackage" .) ( .Values.configs.django.settings.override | ternary "local_settings" "settings" ) }}
 
+  # Admin users (the passwords are in the main Secret)
+  ADMIN_USERNAME: {{ .Values.configs.admin.user | toString | quote }}
+  ADMIN_EMAIL: {{ .Values.configs.admin.email | toString | quote }}
+  GEOSERVER_ADMIN_USER: {{ default .Values.configs.admin.user .Values.configs.geoserver.admin.user | toString | quote }}
+  API_LOCKDOWN: {{ .Values.configs.tastyPie.apiLockDown | toString | title | quote }}
+
+  # Database (the passwords and URLs are in the database Secret)
+  {{- with .Values.configs.postgres }}
+  DATABASE_HOST: {{ include "geonode.db.hostname" $ | quote }}
+  DATABASE_PORT: {{ .port | toString | quote }}
+  GEONODE_DATABASE: {{ .db.name | toString | quote }}
+  GEONODE_DATABASE_USER: {{ .db.user | toString | quote }}
+  GEONODE_DATABASE_SCHEMA: {{ .db.schema | toString | quote }}
+  GEONODE_GEODATABASE: {{ .geoDb.name | toString | quote }}
+  GEONODE_GEODATABASE_USER: {{ .geoDb.user | toString | quote }}
+  GEONODE_GEODATABASE_SCHEMA: {{ .geoDb.schema | toString | quote }}
+  DEFAULT_BACKEND_DATASTORE: datastore
+  GEONODE_DB_CONN_MAX_AGE: {{ .clientParams.maxAge | toString | quote }}
+  GEONODE_DB_CONN_TOUT: {{ .clientParams.timeOut | toString | quote }}
+  {{- end }}
+
   # #################
   # backend
   # #################

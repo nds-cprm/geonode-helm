@@ -119,6 +119,13 @@ configs:
         apps: [contenttypes,auth,people,groups,account,guardian,admin,actstream,announcements,avatar,assets,base,documents,geoserver,invitations,pinax_notifications,harvesting,services,layers,maps,metadata,oauth2_provider,sites,socialaccount,taggit,tastypie,resource,upload,geonode_themes,geoapps,favorite,geonode_client]
         # Fixture file names, one per app and in the same order. Empty (recommended): the same as apps
         dumps: []
+  # Secret with the credentials of the main Secret, made outside the chart; when set, the chart does not create
+  # it and ignores the values below. Keys (missing optional ones are simply not set): SECRET_KEY, ADMIN_PASSWORD,
+  # GEOSERVER_ADMIN_PASSWORD, OAUTH2_API_KEY, OAUTH2_CLIENT_ID, OAUTH2_CLIENT_SECRET and, optionally,
+  # TASTYPIE_APIKEY, MAPBOX_ACCESS_TOKEN, BING_API_KEY, GOOGLE_API_KEY. Pods do not restart when it changes:
+  # use "kubectl rollout restart". GEOSERVER_ADMIN_PASSWORD may only use letters, digits and @ % + , . / : = _ -
+  # (the GeoNode and GeoServer entrypoints pass it through the shell unquoted); the chart cannot check it here.
+  existingSecret: ""
   django: 
     secretKey: ''
     settings: 
@@ -127,6 +134,8 @@ configs:
   admin:
     email: admin@geonode.cluster.local
     user: admin
+    # Required. Applied only on the first start (an empty database): to change it later, use the GeoNode admin
+    # pages or "manage.py changepassword", then update it here.
     password: ''
   recaptcha:
     enabled: false
@@ -209,7 +218,14 @@ configs:
     defaultFormat: ISO
   geoserver:
     admin:
+      # Default: configs.admin.user
       user: ''
+      # Required (it no longer falls back to configs.admin.password). The GeoServer images apply it only on the
+      # first start (no geoserver_init.lock in the data dir), logging in with the factory password; afterwards a
+      # new value here changes only what GeoNode uses, and GeoNode gets 401 from GeoServer. To change it, change it
+      # in GeoServer first (web admin or PUT /rest/security/self/password), then here. To keep the behavior of a
+      # running instance that relied on the fallback, set the GeoNode admin password here.
+      # Only letters, digits and @ % + , . / : = _ - (the entrypoints pass it through the shell unquoted).
       password: ''
     ogcRequest:
       timeout: 30
@@ -272,6 +288,13 @@ configs:
         min: 10
       maxMemoryPerChild: 500000 
   postgres: 
+    # Secret with the database credentials, made outside the chart; when set, the chart does not create it and
+    # the passwords below are ignored. Keys: GEONODE_DATABASE_PASSWORD, GEONODE_GEODATABASE_PASSWORD, DATABASE_URL
+    # and GEODATABASE_URL (postgis://<user>:<password>@<host>:<port>/<name>, password percent-encoded). Not with
+    # postgresql.enabled (its init script needs the passwords).
+    # The passwords (here or in the Secret) may only use letters, digits and @ % + , . / : = _ -: the django
+    # entrypoint (invoke update) passes them through the shell unquoted. The chart fails on anything else.
+    existingSecret: ""
     host: ''
     port: 5432
     clientParams:
@@ -280,19 +303,22 @@ configs:
     db:
       name: geonode
       user: geonode
-      password: geonode@123
+      # Required (unless existingSecret). Any character is allowed: it is percent-encoded in DATABASE_URL.
+      password: ''
       schema: public
     geoDb:
       name: geonode_data
       user: geonode_data
-      password: geonode_data@123
+      # Required (unless existingSecret)
+      password: ''
       schema: public
   ldap:
     enabled: false
     serverURL: ldap://<the_ldap_server>
     bind:
       dn: uid=ldapinfo,cn=users,dc=ad,dc=example,dc=org
-      password: <asecretpassword>
+      # Required when ldap.enabled
+      password: ''
     search:
       user:
         dn: dc=ad,dc=example,dc=org
@@ -638,21 +664,15 @@ services:
 
     affinity: {}
 
-rabbitmq:
-  enabled: true
-  image:
-    repository: bitnamilegacy/rabbitmq
-  auth:
-    username: blah
-    password: blah
-    updatePassword: false
-    erlangCookie: blah
-
 redis:
   enabled: true
   architecture: standalone
   auth:
-    password: "123456"
+    # Required (or auth.existingSecret, a Secret with the key auth.existingSecretPasswordKey). The Redis port is
+    # reachable from the whole cluster (the subchart NetworkPolicy has no source filter), so use a strong password;
+    # the old public default ("123456") is refused. It goes inside the Celery broker URL: no URL special characters
+    # (@ : / ? # % [ ] or space).
+    password: ""
 
 memcached:
   enabled: true
@@ -669,7 +689,8 @@ postgresql:
     repository: bitnamilegacy/postgresql
     tag: 17.6.0
   auth:
-    postgresPassword: postgres
+    # Required when postgresql.enabled (or auth.existingSecret, a Secret of the subchart)
+    postgresPassword: ""
   primary:
     initdb:
       # Secret with the init script (templates/postgresql/geonode-initdb-secret.yaml), rendered with tpl.
