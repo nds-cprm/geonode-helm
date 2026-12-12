@@ -101,6 +101,14 @@ Define configmaps
 {{- printf "%s-backup-settings" (include "geonode.fullname" .) }}
 {{- end }}
 
+{{/*
+Backup CronJob name. CronJob names are limited to 52 characters
+(the controller appends an 11-character suffix to the Job names).
+*/}}
+{{- define "geonode.backup-cronjob" -}}
+{{- printf "%s-backup" (include "geonode.fullname" . | trunc 45 | trimSuffix "-") }}
+{{- end }}
+
 
 {{/*
 Default host

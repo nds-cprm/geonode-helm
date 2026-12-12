@@ -63,19 +63,62 @@ configs:
     historyLimit:
       success: 5
       fail: 5
+    # Retries of a failed backup Job (each retry redoes the GeoServer reset/reload and starts a new backup)
+    backoffLimit: 1
+    # Workaround for a bug of the GeoServer backup-restore plugin in 2.27.x and 2.28.x (GEOS-12230, fixed only in
+    # 3.0.x): the catalog backup never releases the lock of gwc/geowebcache.xml, so the next backup fails and any
+    # reload breaks GeoWebCache until GeoServer restarts. When enabled, the backup Job sets the GeoServer lock
+    # provider to nullLockProvider just for the backup, and to lockProvider at the end, also when the backup
+    # fails or the pod is stopped. It is set to lockProvider and not to the value read before, so the next run
+    # fixes a Job killed in the middle. The settings are saved through the REST API (no GeoServer restart);
+    # the first run rewrites global.xml in the current format, without changing the settings.
+    # Disable it with a fixed GeoServer, or with nullLockProvider set for good.
+    geoserverLockWorkaround:
+      enabled: true
+      # Lock provider set after the backup: the one in the GeoServer global settings (geonode and opengeosgb data dirs: memoryLockProvider)
+      lockProvider: memoryLockProvider
+    # restore.sh (in the backup ConfigMap, mounted in the django pod at /var/run/geonode/backup-restore):
+    #   kubectl exec deploy/<fullname>-django -- sh /var/run/geonode/backup-restore/restore.sh <backup .zip>
+    # Runs "manage.py restore" (with the GeoServer lock workaround above), then recreates the GWC tile layers
+    # ("create_tile_layers -f", which the GeoNode restore leaves to the caller) and refreshes the datasets metadata.
+    restore:
+      # Time limit of "manage.py restore" (GNU timeout syntax, e.g. 90m, 4h); empty: no limit. GeoNode waits for the
+      # GeoServer restore with no limit of its own.
+      timeout: 4h
+    # Runs after each successful backup, inside the CronJob, on
+    # <volumes.backupRestore.mountPath>/<app package>. Backups outside that
+    # folder (e.g. at the volume root) are never touched.
+    retention:
+      enabled: true
+      # Remove backups older than this many days (0: keep only keepLast)
+      days: 30
+      # Always keep at least the newest keepLast complete backups
+      keepLast: 3
+    # Rendered into the settings.ini of "manage.py backup" (GeoNode 5.x), see
+    # geonode/br/management/commands/settings_docker_sample.ini
     config:
       geoserver:
         dataDir:
+          # GeoServer data dir paths left out of the catalog backup, e.g. [/data, /data/geonode]
           excludeFilePath: []
         dumpVectorData: true
         dumpRasterData: true
         data:
+          # Only data changed in this range, "<operator> <ISO 8601>", e.g. "> 2026-01-01T00:00"
           dtFilter: ''
-          layernameFilter: []
-          layernameExcludeFilter: []
+          # Dataset names (glob allowed) to include or exclude, e.g. [tuscany_*, italy]
+          datasetNameFilter: []
+          datasetNameExcludeFilter: []
       fixtures:
-        apps: [contenttypes,auth,people,groups,account,guardian,admin,actstream,announcements,avatar,base,documents,geoserver,invitations,pinax_notifications,harvesting,services,layers,maps,oauth2_provider,sites,socialaccount,taggit,tastypie,upload,user_messages,geonode_themes,geoapps,favorite,geonode_client]
-        dumps: [contenttypes,auth,people,groups,account,guardian,admin,actstream,announcements,avatar,base,documents,geoserver,invitations,pinax_notifications,harvesting,services,layers,maps,oauth2_provider,sites,socialaccount,taggit,tastypie,upload,user_messages,geonode_themes,geoapps,favorite,geonode_client]
+        # Django apps dumped by "manage.py backup" and loaded by "restore", in this order: the GeoNode 5.x list,
+        # plus "resource" before "upload" (upload rows point to resource rows; without it the restore fails).
+        # The restore truncates every table of the GeoNode database: an app left out loses its data.
+        # Apps stored in the datastore database (dynamic_models) go with the GeoServer vector data dump instead.
+        # A geonode-project with more apps sets the whole list (opengeosgb: add flatpages). Every app must be
+        # installed, or the backup fails.
+        apps: [contenttypes,auth,people,groups,account,guardian,admin,actstream,announcements,avatar,assets,base,documents,geoserver,invitations,pinax_notifications,harvesting,services,layers,maps,metadata,oauth2_provider,sites,socialaccount,taggit,tastypie,resource,upload,geonode_themes,geoapps,favorite,geonode_client]
+        # Fixture file names, one per app and in the same order. Empty (recommended): the same as apps
+        dumps: []
   django: 
     secretKey: ''
     settings: 
@@ -531,6 +574,14 @@ services:
     # (e.g. ghcr.io/nds-cprm/opengeosgb-geoserver).
     dataInit:
       enabled: true
+
+    # Parallel data dir loader of GeoServer 2.27+ (GEOSERVER_DATA_DIR_LOADER_ENABLED). Off by default: with it, a
+    # GeoServer catalog restore ("manage.py restore") deadlocks in the backup-restore plugin of 2.27.x and 2.28.x
+    # (the restore job holds the configuration lock while its last step reloads the catalog with this loader, which
+    # waits for the same lock) and only ends after ~10 minutes. Fixed upstream only in 3.0.x (geoserver#9579).
+    # Off, GeoServer uses the previous loader: same result, but a slower startup and reload with large catalogs.
+    # Turn it on with a fixed GeoServer, or when startup time matters more than restoring the catalog.
+    parallelDataDirLoader: false
 
     extraHosts: []
     # - ip: 127.0.0.1

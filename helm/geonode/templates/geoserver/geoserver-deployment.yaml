@@ -26,10 +26,13 @@ spec:
           image: {{ .repository }}:{{ .tag }}
           imagePullPolicy: {{ .pullPolicy }}
           {{- end }}
-          {{- with .Values.services.geoserver.extraEnv }}
           env:
+            # parallel data dir loader of GeoServer 2.27+ (see services.geoserver.parallelDataDirLoader)
+            - name: GEOSERVER_DATA_DIR_LOADER_ENABLED
+              value: {{ ternary "true" "false" (.Values.services.geoserver.parallelDataDirLoader | default false) | quote }}
+            {{- with .Values.services.geoserver.extraEnv }}
             {{- toYaml . | nindent 12 }}
-          {{- end }}
+            {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "geonode.environment" . }}

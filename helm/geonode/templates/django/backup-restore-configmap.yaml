@@ -6,6 +6,17 @@ metadata:
 data:    
   settings.ini: |-
     {{- with .Values.configs.backupRestore.config }}
+    {{- if or .geoserver.data.layernameFilter .geoserver.data.layernameExcludeFilter }}
+    {{- fail "configs.backupRestore.config.geoserver.data.layernameFilter/layernameExcludeFilter were renamed to datasetNameFilter/datasetNameExcludeFilter" }}
+    {{- end }}
+    {{- $apps := .fixtures.apps }}
+    {{- $dumps := .fixtures.dumps | default $apps }}
+    {{- if ne (len $apps) (len $dumps) }}
+    {{- fail (printf "configs.backupRestore.config.fixtures: apps has %d entries and dumps %d; they must match one to one" (len $apps) (len $dumps)) }}
+    {{- end }}
+    {{- if ne (len $apps) (len (uniq $apps)) }}
+    {{- fail "configs.backupRestore.config.fixtures: repeated app in apps" }}
+    {{- end }}
     [database]
     pgdump = pg_dump
     pgrestore = pg_restore
@@ -13,14 +24,194 @@ data:
 
     [geoserver]
     datadir = {{ $.Values.volumes.geoserverData.mountPath }}
-    # datadir_exclude_file_path = {{ trim (join "," .geoserver.dataDir.excludeFilePath) }}
+    {{- with .geoserver.dataDir.excludeFilePath }}
+    datadir_exclude_file_path = {{ join "," . }}
+    {{- end }}
     dumpvectordata = {{ .geoserver.dumpVectorData | toString }}
-    dumprasterdata =  {{ .geoserver.dumpRasterData | toString }}
-    # data_dt_filter = {{ .geoserver.data.dtFilter }}
-    # data_layername_filter = {{ trim (join "," .geoserver.data.layernameFilter) }}
-    # data_layername_exclude_filter = {{ trim (join "," .geoserver.data.layernameExcludeFilter) }}
+    dumprasterdata = {{ .geoserver.dumpRasterData | toString }}
+    {{- with .geoserver.data.dtFilter }}
+    data_dt_filter = {{ . }}
+    {{- end }}
+    {{- with .geoserver.data.datasetNameFilter }}
+    data_datasetname_filter = {{ join "," . }}
+    {{- end }}
+    {{- with .geoserver.data.datasetNameExcludeFilter }}
+    data_datasetname_exclude_filter = {{ join "," . }}
+    {{- end }}
 
     [fixtures]
-    apps  = {{ trim (join "," .fixtures.apps) }}
-    dumps = {{ trim (join "," .fixtures.dumps) }}
-   {{- end }}
+    apps  = {{ join "," $apps }}
+    dumps = {{ join "," $dumps }}
+    {{- end }}
+  # Backup retention, run by the backup CronJob after a successful backup.
+  # Usage: prune-backups.sh <backup dir> <days> <keep last>
+  # A backup is <timestamp>.zip + .md5 + .ini (geonode/br/management/commands/backup.py).
+  # Complete backups beyond the newest <keep last> are removed when older than
+  # <days> (0: only <keep last> applies). Leftovers of failed runs (the temporary
+  # <timestamp>/ folder, a .zip without .ini) are removed after 24 hours.
+  # Only entries named <timestamp>* inside <backup dir> are touched.
+  prune-backups.sh: |-
+    #!/bin/sh
+    set -eu
+    DIR="$1"; DAYS="$2"; KEEP="$3"
+    [ -d "$DIR" ] || exit 0
+    cd "$DIR"
+    TS='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9][0-9][0-9]'
+
+    # complete backups, newest first (the timestamp sorts chronologically)
+    COMPLETE=$(for ini in $TS.ini; do
+      [ -f "$ini" ] || continue
+      s=${ini%.ini}
+      if [ -f "$s.zip" ] && [ -f "$s.md5" ]; then echo "$s"; fi
+    done | sort -r)
+
+    n=0
+    for s in $COMPLETE; do
+      n=$((n + 1))
+      [ "$n" -le "$KEEP" ] && continue
+      if [ "$DAYS" -gt 0 ] && [ -z "$(find "$s.zip" -mtime +"$DAYS")" ]; then
+        continue
+      fi
+      echo "prune-backups: removing backup $s"
+      rm -f -- "$s.zip" "$s.md5" "$s.ini"
+    done
+
+    # leftovers of failed runs
+    for e in $TS $TS.zip $TS.md5 $TS.ini; do
+      [ -e "$e" ] || continue
+      s=${e%.*}
+      if [ ! -d "$e" ] && echo "$COMPLETE" | grep -qx "$s"; then continue; fi
+      [ -n "$(find "$e" -maxdepth 0 -mmin +1440)" ] || continue
+      echo "prune-backups: removing leftover $e"
+      rm -rf -- "$e"
+    done
+  # Sets the GeoServer lock provider (lockProviderName of the global settings) through the REST API.
+  # Run with "GS_LOCK=<name> python manage.py shell < geoserver-lock.py"; without GS_LOCK it only prints it.
+  # Used by geoserver-lock-off.sh (configs.backupRestore.geoserverLockWorkaround).
+  geoserver-lock.py: |-
+    import os
+    import re
+
+    import requests
+    from django.conf import settings
+
+    ogc = settings.OGC_SERVER["default"]
+    url = f'{ogc["LOCATION"].rstrip("/")}/rest/settings.xml'
+    auth = (ogc["USER"], ogc["PASSWORD"])
+    r = requests.get(url, auth=auth, timeout=60)
+    r.raise_for_status()
+    doc = r.text
+    m = re.search(r"<lockProviderName>([^<]*)</lockProviderName>", doc)
+    current = m.group(1) if m else None
+    target = os.environ.get("GS_LOCK")
+    if not target or target == current:
+        print(f"geoserver-lock: lock provider is {current}")
+    else:
+        if m:
+            doc = doc[: m.start(1)] + target + doc[m.end(1) :]
+        else:
+            doc = doc.replace("</global>", f"<lockProviderName>{target}</lockProviderName></global>", 1)
+        r = requests.put(url, auth=auth, data=doc.encode(), headers={"Content-Type": "application/xml"}, timeout=60)
+        r.raise_for_status()
+        print(f"geoserver-lock: lock provider {current} -> {target}")
+  # Runs a command with the GeoServer lock provider set to nullLockProvider, then sets it to <lock provider>,
+  # also when the command fails or the pod gets SIGTERM. Exits with the command's code (1 if the lock
+  # provider could not be set back). In a pod, run it as the main process (exec): SIGTERM goes only to PID 1.
+  # Usage: geoserver-lock-off.sh <lock provider> <command...>
+  geoserver-lock-off.sh: |-
+    #!/bin/sh
+    set -u
+    LOCK_PY=/var/run/geonode/backup-restore/geoserver-lock.py
+    AFTER="$1"; shift
+    set_lock() { GS_LOCK="$1" python manage.py shell < "$LOCK_PY"; }
+
+    if ! set_lock nullLockProvider; then
+      echo "geoserver-lock: could not set the GeoServer lock provider to nullLockProvider" >&2
+      exit 1
+    fi
+    lock_back() {
+      rc=$?
+      if ! set_lock "$AFTER"; then
+        echo "geoserver-lock: FAILED to set the GeoServer lock provider back to $AFTER" >&2
+        rc=1
+      fi
+      exit "$rc"
+    }
+    trap lock_back EXIT
+    "$@" &
+    CHILD=$!
+    # Without this, sh would not run the EXIT trap on SIGTERM. The signal goes to the whole process group,
+    # so it also reaches the processes started by the command (e.g. python under "sh -c").
+    trap 'trap "" TERM INT; kill -TERM 0 2>/dev/null; wait "$CHILD"; exit 143' TERM INT
+    wait "$CHILD"
+  # Restore of a backup made by the backup CronJob, run in the django pod:
+  #   kubectl exec deploy/<fullname>-django -- sh /var/run/geonode/backup-restore/restore.sh \
+  #     [--source-url <old host> --target-url <new host>] [--skip-metadata] <backup .zip>
+  # 1. "manage.py restore" (GeoNode database, GeoServer catalog and data), with the GeoServer lock provider set to
+  #    nullLockProvider (configs.backupRestore.geoserverLockWorkaround) and a time limit (restore.timeout);
+  # 2. "migrate_baseurl", when the backup comes from a server with another URL (--source-url/--target-url). It is
+  #    a plain text replace in links, thumbnails, maps, the Site and the GeoServer OAuth2 redirect URIs: pass the
+  #    hosts, as the geonode-project script does (e.g. --source-url geonode.old.example --target-url geonode.example),
+  #    since the Site domain holds only the host;
+  # 3. recreates the GWC tile layers: the restore empties gwc-layers and the GeoServer backup-restore plugin of
+  #    2.28.x does not carry them; GeoNode leaves "create_tile_layers" to the caller (geonode-project br/restore.sh);
+  # 4. "set_all_datasets_metadata" (attributes and links from GeoServer), unless --skip-metadata.
+  restore.sh: |-
+    #!/bin/sh
+    set -eu
+    D=/var/run/geonode/backup-restore
+    LOCK_PROVIDER={{ if .Values.configs.backupRestore.geoserverLockWorkaround.enabled }}{{ .Values.configs.backupRestore.geoserverLockWorkaround.lockProvider }}{{ end }}
+    TIMEOUT={{ .Values.configs.backupRestore.restore.timeout | default "" | toString | squote }}
+    GWC_LAYERS={{ printf "%s/gwc-layers" .Values.volumes.geoserverData.mountPath | squote }}
+
+    usage() {
+      echo "usage: restore.sh [--source-url <old host> --target-url <new host>] [--skip-metadata] <backup .zip>" >&2
+      exit 2
+    }
+    SOURCE=""; TARGET=""; METADATA=true
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --source-url) [ $# -ge 2 ] || usage; SOURCE="$2"; shift 2 ;;
+        --target-url) [ $# -ge 2 ] || usage; TARGET="$2"; shift 2 ;;
+        --skip-metadata) METADATA=false; shift ;;
+        -*) usage ;;
+        *) break ;;
+      esac
+    done
+    [ $# -eq 1 ] || usage
+    FILE="$1"
+    [ -f "$FILE" ] || { echo "restore: $FILE not found" >&2; exit 2; }
+    if [ -n "$SOURCE" ] || [ -n "$TARGET" ]; then
+      [ -n "$SOURCE" ] && [ -n "$TARGET" ] || { echo "restore: --source-url and --target-url go together" >&2; exit 2; }
+    fi
+
+    run_restore() {
+      if [ -n "$TIMEOUT" ]; then set -- timeout -k 60 "$TIMEOUT" "$@"; fi
+      if [ -n "$LOCK_PROVIDER" ]; then set -- sh "$D/geoserver-lock-off.sh" "$LOCK_PROVIDER" "$@"; fi
+      "$@"
+    }
+
+    echo "restore: 1/4 manage.py restore $FILE"
+    run_restore python manage.py restore --backup-file="$FILE" --force
+
+    if [ -n "$SOURCE" ]; then
+      echo "restore: 2/4 migrate_baseurl $SOURCE -> $TARGET"
+      python manage.py migrate_baseurl -f --source-address="$SOURCE" --target-address="$TARGET"
+    else
+      echo "restore: 2/4 migrate_baseurl skipped (no --source-url/--target-url)"
+    fi
+
+    echo "restore: 3/4 GWC tile layers"
+    # gwc-layers must be a folder GeoServer can write (an interrupted restore once left an empty file there)
+    if [ -e "$GWC_LAYERS" ] && [ ! -d "$GWC_LAYERS" ]; then rm -f "$GWC_LAYERS"; fi
+    mkdir -p "$GWC_LAYERS"
+    chmod 0775 "$GWC_LAYERS" 2>/dev/null || true
+    python manage.py create_tile_layers -f
+
+    if [ "$METADATA" = true ]; then
+      echo "restore: 4/4 set_all_datasets_metadata"
+      python manage.py set_all_datasets_metadata -d -i
+    else
+      echo "restore: 4/4 set_all_datasets_metadata skipped (--skip-metadata)"
+    fi
+    echo "restore: finished"

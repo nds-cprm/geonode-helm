@@ -1,20 +1,33 @@
-{{- $geonodeBaseDir := include "geonode.appDir" . -}}
+{{- $backupDir := printf "%s/%s" .Values.volumes.backupRestore.mountPath (include "geonode.appPackage" .) -}}
+{{- $retention := .Values.configs.backupRestore.retention -}}
+{{- if and $retention.enabled (lt (int $retention.keepLast) 1) }}
+{{- fail "configs.backupRestore.retention.keepLast must be at least 1" }}
+{{- end }}
+{{- if lt (int $retention.days) 0 }}
+{{- fail "configs.backupRestore.retention.days must be 0 or greater" }}
+{{- end }}
+{{- $gsLock := .Values.configs.backupRestore.geoserverLockWorkaround -}}
+{{- if and $gsLock.enabled (not (regexMatch "^[A-Za-z][A-Za-z0-9]*$" ($gsLock.lockProvider | default "" | toString))) }}
+{{- fail "configs.backupRestore.geoserverLockWorkaround.lockProvider must be a GeoServer lock provider name, e.g. memoryLockProvider" }}
+{{- end }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ .Release.Name }}-backup
+  name: {{ include "geonode.backup-cronjob" . }}
   labels:
     {{- include "django.labels" . | nindent 4 }}
 spec:
   {{- with .Values.configs.backupRestore }}
   schedule: {{ .schedule | quote }}
   suspend: {{ .suspend }}
-  concurrencyPolicy: Replace
+  # Forbid: a slow backup must not be killed by the next schedule
+  concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: {{ .historyLimit.success }}
   failedJobsHistoryLimit: {{ .historyLimit.fail }}
   {{- end }}
   jobTemplate:
     spec:
+      backoffLimit: {{ int .Values.configs.backupRestore.backoffLimit }}
       template:
         metadata:
           {{- with .Values.services.django.podAnnotations }}
@@ -34,10 +47,17 @@ spec:
               command:
                 - sh
                 - '-c'
+              {{- $backup := printf "python manage.py backup --backup-dir=%s --config=/var/run/geonode/backup-restore/settings.ini --force" $backupDir }}
+              {{- if $retention.enabled }}
+              {{- $backup = printf "%s && sh /var/run/geonode/backup-restore/prune-backups.sh %s %d %d" $backup ($backupDir | quote) (int $retention.days) (int $retention.keepLast) }}
+              {{- end }}
               args:
-                - > 
-                  python manage.py backup --backup-dir={{ .Values.volumes.backupRestore.mountPath }}/{{ include "geonode.appPackage" . }}
-                  --config=/var/run/geonode/backup-restore/settings.ini --force
+                {{- if $gsLock.enabled }}
+                # the wrapper is the main process (exec), so it gets the SIGTERM of the pod
+                - {{ printf "exec sh /var/run/geonode/backup-restore/geoserver-lock-off.sh %s sh -c %s" $gsLock.lockProvider (squote $backup) | toJson }}
+                {{- else }}
+                - {{ $backup | toJson }}
+                {{- end }}
               env:
                 - name: IS_CELERY
                   value: "false"
@@ -97,7 +117,12 @@ spec:
           serviceAccountName: {{ include "geonode.serviceAccountName" . }}
           securityContext:
             {{- toYaml .Values.services.django.podSecurityContext | nindent 12 }}    
-          restartPolicy: OnFailure
+          # Never: a failed pod stays for its logs; retries come from backoffLimit
+          restartPolicy: Never
+          {{- if $gsLock.enabled }}
+          # time to set the GeoServer lock provider back when the pod is stopped (a "manage.py shell" run)
+          terminationGracePeriodSeconds: 120
+          {{- end }}
           {{- with .Values.services.django.extraHosts }}
           hostAliases:
             {{- toYaml . | nindent 12 }}

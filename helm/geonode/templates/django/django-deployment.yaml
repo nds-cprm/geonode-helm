@@ -117,6 +117,10 @@ spec:
             - mountPath: {{ .backupRestore.mountPath }}
               name: backup-restore
             {{- end }}
+            # backup/restore scripts (restore.sh), run with "kubectl exec"
+            - name: backup-restore-settings
+              mountPath: /var/run/geonode/backup-restore
+              readOnly: true
       initContainers:
         {{- $dbHost := (include "geonode.db.hostname" .) }}
         {{- $dbPort := default "5432" .Values.configs.postgres.port }}
@@ -174,6 +178,9 @@ spec:
         - name: backup-restore
           persistentVolumeClaim:
             claimName: {{ include "geonode.backup-restore-pvc" . }}
+        - name: backup-restore-settings
+          configMap:
+            name: {{ include "geonode.backup-restore-settings" . }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "geonode.data-pvc" . }}
