@@ -37,8 +37,8 @@ volumes:
   backupRestore: {storage: {size: 2Gi}}
   tmp: {storage: {size: 1Gi}}
 
-# NetworkPolicy (opcional; o CNI padrão do minikube não aplica as regras, use "minikube start --cni=calico"):
+# NetworkPolicy: ligada por padrão no chart (o CNI padrão do minikube não aplica as regras; para valerem,
+# "minikube start --cni=calico"). Sem ingressFrom, o nginx aceita qualquer namespace; para aceitar só o ingress-nginx:
 # networkPolicy:
-#   enabled: true
 #   ingressFrom:
 #     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}

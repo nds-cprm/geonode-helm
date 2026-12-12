@@ -32,8 +32,8 @@ volumes:
   backupRestore: {storage: {size: 2Gi, accessModes: [ReadWriteOnce]}}
   tmp: {storage: {size: 1Gi, accessModes: [ReadWriteOnce]}}
 
-# NetworkPolicy (opcional; o Traefik do k3s roda no namespace kube-system):
+# NetworkPolicy: ligada por padrão no chart. Sem ingressFrom, o nginx aceita qualquer namespace; para aceitar só
+# o Traefik do k3s (namespace kube-system):
 # networkPolicy:
-#   enabled: true
 #   ingressFrom:
 #     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}

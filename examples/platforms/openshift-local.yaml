@@ -37,7 +37,5 @@ volumes:
   backupRestore: {storage: {size: 2Gi}}
   tmp: {storage: {size: 1Gi}}
 
-# NetworkPolicy (opcional): no OpenShift, o chart já libera o router (namespaces dos grupos de política
-# ingress e host-network), sem precisar de ingressFrom.
-# networkPolicy:
-#   enabled: true
+# NetworkPolicy: ligada por padrão no chart. No OpenShift, ela libera o router (namespaces dos grupos de política
+# ingress e host-network) sem precisar de ingressFrom.

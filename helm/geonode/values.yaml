@@ -9,10 +9,12 @@ fullnameOverride: ""
 
 # NetworkPolicies of the GeoNode components (templates/geonode-networkpolicy.yaml). Enabled, the pods of this release
 # accept connections only from each other, and nginx also from the ingress controller. Ingress only: egress is open.
+# Clients outside this release that call django, GeoServer or celery directly (not through nginx) are blocked.
 networkPolicy:
-  enabled: false
+  enabled: true
   # Peers (NetworkPolicyPeer) allowed to reach nginx: the ingress controller. Empty: on OpenShift, the router
-  # namespaces (policy-group.network.openshift.io/ingress and .../host-network); elsewhere it is required, e.g.
+  # namespaces (policy-group.network.openshift.io/ingress and .../host-network); elsewhere, any namespace (set it
+  # to restrict nginx to the ingress controller), e.g.
   #   ingress-nginx:           [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}]
   #   k3s / Rancher (Traefik): [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}]
   ingressFrom: []

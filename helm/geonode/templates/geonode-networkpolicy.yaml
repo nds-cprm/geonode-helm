@@ -1,5 +1,5 @@
 {{- /*
-Opt-in policies for the GeoNode components (django, celery, GeoServer, nginx, the backup Job and the "helm test" pods,
+Policies for the GeoNode components (on by default) (django, celery, GeoServer, nginx, the backup Job and the "helm test" pods,
 all labeled org.<chart>/network: <release>-<namespace>). Ingress only: egress stays open (external databases, SMTP,
 LDAP, remote services). Traffic from the node (kubelet probes) is always allowed by Kubernetes.
 The bundled Redis, PostgreSQL and memcached have their own policies (subcharts), limited to the same label by the
@@ -15,7 +15,8 @@ networkPolicy.extraIngress entries in values.yaml, whether or not this is enable
   (dict "namespaceSelector" (dict "matchLabels" (dict "policy-group.network.openshift.io/ingress" "")))
   (dict "namespaceSelector" (dict "matchLabels" (dict "policy-group.network.openshift.io/host-network" ""))) }}
 {{- else }}
-{{- fail "networkPolicy.ingressFrom is required outside OpenShift: the peers of the ingress controller, e.g. [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}}]" }}
+{{- /* Unknown ingress controller: nginx accepts any namespace; set ingressFrom to restrict it */ -}}
+{{- $from = list (dict "namespaceSelector" dict) }}
 {{- end }}
 {{- end }}
 # Pods of this release accept connections only from the other pods of this release
