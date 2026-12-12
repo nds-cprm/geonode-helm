@@ -1,0 +1,62 @@
+# Modo opengeosgb: projeto derivado do geonode-project, com imagens sem root (rodam com UID aleatório,
+# inclusive na SCC restricted-v2 do OpenShift).
+# Sem senhas: combine com um arquivo de plataforma (platforms/) e com o arquivo gerado por gerar-segredos.sh.
+#
+#   helm install opengeosgb ./helm/geonode -f examples/values-opengeosgb.yaml \
+#     -f examples/platforms/<plataforma>.yaml -f values.segredos.yaml
+
+configs:
+  geonodeProject:
+    name: opengeosgb
+    isGeoNodeProject: true
+  languages:
+    - name: English
+      code: en
+    - name: Português Brasileiro
+      code: pt-br
+  languageCode: pt-br
+  catalogue:
+    defaultFormat: ISO19115-3_2018
+  admin:
+    user: admin
+    email: admin@example.org
+  geoserver:
+    admin:
+      user: admin
+  celery:
+    app: "opengeosgb.celeryapp:app"
+    # Pastas graváveis pelo usuário sem root da imagem
+    log:
+      file: "/var/log/geonode/celery.log"
+    beat:
+      logFile: "/var/log/geonode/celery_beat.log"
+
+services:
+  nginx:
+    image:
+      repository: ghcr.io/nds-cprm/opengeosgb-nginx
+      tag: "1.31.10"
+    config:
+      # A imagem sem root escuta em portas altas
+      ports:
+        http: 8080
+        https: 8443
+  django:
+    image:
+      repository: ghcr.io/nds-cprm/opengeosgb-geonode
+      tag: "1.0.0"
+  celery:
+    image:
+      repository: ghcr.io/nds-cprm/opengeosgb-geonode
+      tag: "1.0.0"
+  geoserver:
+    image:
+      app:
+        repository: ghcr.io/nds-cprm/opengeosgb-geoserver
+        tag: "2.28.6"
+      data:
+        repository: ghcr.io/nds-cprm/opengeosgb-geoserver
+        tag: "2.28.6"
+    # A imagem do GeoServer do opengeosgb já traz e prepara o data dir
+    dataInit:
+      enabled: false

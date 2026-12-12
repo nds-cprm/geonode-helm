@@ -1,0 +1,20 @@
+# Modo GeoNode oficial: imagens docker.io/geonode/* nas tags padrão do chart.
+# Sem senhas: combine com um arquivo de plataforma (platforms/) e com o arquivo gerado por gerar-segredos.sh.
+#
+#   helm install geonode ./helm/geonode -f examples/values-geonode.yaml \
+#     -f examples/platforms/<plataforma>.yaml -f values.segredos.yaml
+#
+# As imagens oficiais rodam como root: no OpenShift a ServiceAccount precisa da SCC anyuid (veja o README).
+
+configs:
+  geonodeProject:
+    name: geonode
+    isGeoNodeProject: false
+  # No modo oficial, pt-br derruba o django (translation.E004, item 20 das pendências): use en ou en-us.
+  languageCode: en-us
+  admin:
+    user: admin
+    email: admin@example.org
+  geoserver:
+    admin:
+      user: admin

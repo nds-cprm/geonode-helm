@@ -1,0 +1,38 @@
+# OpenShift Local (CRC). Pré-requisitos e comandos no README:
+#   crc config set memory 20480 && crc config set cpus 8 && crc config set disk-size 80 && crc start
+# O OpenShift cria uma Route a partir do Ingress. Sem ingress.hostname, o endereço é
+# <release>.<namespace>.apps-crc.testing (configs.domain), que o CRC já resolve na máquina.
+
+ingress:
+  annotations:
+    # Copiada para a Route: o roteador do OpenShift corta a resposta em 30 s por padrão
+    haproxy.router.openshift.io/timeout: 10m
+
+services:
+  nginx:
+    config:
+      # ClusterIP do Service dns-default:
+      #   oc get svc -n openshift-dns dns-default -o jsonpath='{.spec.clusterIP}'
+      resolver: 10.217.4.10
+
+configs:
+  domain: apps-crc.testing
+  geoserver:
+    # Heap menor que o padrão do chart (4 GB), para caber no CRC
+    javaOpts: >-
+      -Djava.awt.headless=true -Xms512m -Xmx2G -Dgwc.context.suffix=gwc
+      -XX:+UnlockDiagnosticVMOptions -XX:+LogVMOutput -XX:LogFile=/tmp/jvm.log
+      -Dfile.encoding=UTF8 -Djavax.servlet.request.encoding=UTF-8 -Djavax.servlet.response.encoding=UTF-8
+      -Duser.timezone=GMT -Dorg.geotools.shapefile.datetime=false -DGS-SHAPEFILE-CHARSET=UTF-8
+      -DGEOSERVER_CSRF_DISABLED=true -DALLOW_ENV_PARAMETRIZATION=true
+
+# Redis, memcached e PostgreSQL da Bitnami: com global.compatibility.openshift.adaptSecurityContext: auto
+# (padrão), o runAsUser sai e a SCC atribui o UID.
+
+# A StorageClass padrão (crc-csi-hostpath-provisioner) aceita ReadWriteMany num nó só.
+volumes:
+  statics: {storage: {size: 2Gi}}
+  data: {storage: {size: 2Gi}}
+  geoserverData: {storage: {size: 2Gi}}
+  backupRestore: {storage: {size: 2Gi}}
+  tmp: {storage: {size: 1Gi}}

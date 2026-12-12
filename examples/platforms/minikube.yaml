@@ -1,0 +1,38 @@
+# minikube (laboratório de um nó). Pré-requisitos e comandos no README:
+#   minikube start --memory 12g --cpus 6 --disk-size 40g
+#   minikube addons enable ingress
+# Informe o hostname na instalação, por exemplo:
+#   --set ingress.hostname=geonode.$(minikube ip).nip.io
+
+ingress:
+  className: nginx
+  annotations:
+    # O ingress-nginx limita o corpo a 1 MB e o tempo de resposta a 60 s: uploads de dados falhariam
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+
+services:
+  nginx:
+    config:
+      # ClusterIP do Service kube-dns:
+      #   kubectl get svc -n kube-system kube-dns -o jsonpath='{.spec.clusterIP}'
+      resolver: 10.96.0.10
+
+configs:
+  geoserver:
+    # Heap menor que o padrão do chart (4 GB), para caber no minikube
+    javaOpts: >-
+      -Djava.awt.headless=true -Xms512m -Xmx2G -Dgwc.context.suffix=gwc
+      -XX:+UnlockDiagnosticVMOptions -XX:+LogVMOutput -XX:LogFile=/tmp/jvm.log
+      -Dfile.encoding=UTF8 -Djavax.servlet.request.encoding=UTF-8 -Djavax.servlet.response.encoding=UTF-8
+      -Duser.timezone=GMT -Dorg.geotools.shapefile.datetime=false -DGS-SHAPEFILE-CHARSET=UTF-8
+      -DGEOSERVER_CSRF_DISABLED=true -DALLOW_ENV_PARAMETRIZATION=true
+
+# A StorageClass padrão (standard, hostPath) aceita ReadWriteMany num nó só: os volumes ficam como no chart.
+volumes:
+  statics: {storage: {size: 2Gi}}
+  data: {storage: {size: 2Gi}}
+  geoserverData: {storage: {size: 2Gi}}
+  backupRestore: {storage: {size: 2Gi}}
+  tmp: {storage: {size: 1Gi}}

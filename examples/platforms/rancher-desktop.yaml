@@ -1,0 +1,33 @@
+# Rancher Desktop (k3s, um nó, Traefik habilitado). Pré-requisitos e comandos no README.
+# Para um cluster RKE2 gerenciado pelo Rancher, veja as diferenças no README (ingress, DNS, storage e PSA).
+# Informe o hostname na instalação, por exemplo:
+#   --set ingress.hostname=geonode.localhost
+
+ingress:
+  className: traefik
+
+services:
+  nginx:
+    config:
+      # ClusterIP do Service kube-dns do k3s:
+      #   kubectl get svc -n kube-system kube-dns -o jsonpath='{.spec.clusterIP}'
+      resolver: 10.43.0.10
+
+configs:
+  geoserver:
+    # Heap menor que o padrão do chart (4 GB), para caber na VM do Rancher Desktop
+    javaOpts: >-
+      -Djava.awt.headless=true -Xms512m -Xmx2G -Dgwc.context.suffix=gwc
+      -XX:+UnlockDiagnosticVMOptions -XX:+LogVMOutput -XX:LogFile=/tmp/jvm.log
+      -Dfile.encoding=UTF8 -Djavax.servlet.request.encoding=UTF-8 -Djavax.servlet.response.encoding=UTF-8
+      -Duser.timezone=GMT -Dorg.geotools.shapefile.datetime=false -DGS-SHAPEFILE-CHARSET=UTF-8
+      -DGEOSERVER_CSRF_DISABLED=true -DALLOW_ENV_PARAMETRIZATION=true
+
+# A StorageClass padrão do k3s (local-path) só aceita ReadWriteOnce. Num nó só, os pods que dividem
+# um volume (django, celery, geoserver) rodam no mesmo nó e o montam juntos.
+volumes:
+  statics: {storage: {size: 2Gi, accessModes: [ReadWriteOnce]}}
+  data: {storage: {size: 2Gi, accessModes: [ReadWriteOnce]}}
+  geoserverData: {storage: {size: 2Gi, accessModes: [ReadWriteOnce]}}
+  backupRestore: {storage: {size: 2Gi, accessModes: [ReadWriteOnce]}}
+  tmp: {storage: {size: 1Gi, accessModes: [ReadWriteOnce]}}
