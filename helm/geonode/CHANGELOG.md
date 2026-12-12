@@ -13,6 +13,7 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não 
 | `appVersion` (tag do django e do celery) | 5.0.1 | 5.0.3 |
 | GeoServer e `geoserver_data` | `2.27.5-latest` | `2.28.6-latest` |
 | nginx | `1.28.0-v1` | `1.31.2-latest` (a do docker-compose do GeoNode 5.0.3) |
+| Redis, memcached e PostgreSQL embutidos | `bitnami/redis:latest`, `bitnamilegacy/memcached:latest`, `bitnamilegacy/postgresql:17.6.0` | `bitnamilegacy/redis:7.4.3-debian-12-r0`, `bitnamilegacy/memcached:1.6.39-debian-12-r1`, `bitnamilegacy/postgresql:15.10.0-debian-12-r2` (Redis 7 e PostgreSQL 15, como no docker-compose do GeoNode 5.0.3; últimos builds publicados dessas versões) |
 | init containers e `helm test` | `busybox:latest` | `docker.io/library/busybox:1.37` (`utilityImage`) |
 
 ### Quebram compatibilidade (upgrade a partir da 0.7.0)
@@ -44,6 +45,8 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não 
   - a retenção vem ligada: mantém os 3 mais novos e apaga os com mais de 30 dias;
   - `concurrencyPolicy` passou a `Forbid`;
   - `layernameFilter` e `layernameExcludeFilter` viraram `datasetNameFilter` e `datasetNameExcludeFilter`.
+- **PostgreSQL embutido na versão 15, no lugar da 17.** É a versão do docker-compose do GeoNode 5.0.3 e a do `pg_dump` da imagem `geonode/geonode:5.0.x`. Com a 17, o backup saía sem os dados vetoriais. O PostgreSQL não abre um data dir de versão mais nova. Por isso, num upgrade com o PostgreSQL embutido, mantenha a 17 com `postgresql.image.tag: 17.6.0-debian-12-r4` e use uma imagem do django com `pg_dump` 17, ou migre os dados com dump e restore.
+- **Redis embutido na versão 7, no lugar da `latest` (8.x).** Se o Redis não subir num upgrade por causa do formato dos arquivos de persistência, apague o PVC do Redis, que só guarda filas e resultados do Celery, ou fixe a tag antiga em `redis.image.tag`.
 - **PostgreSQL embutido:** o script de inicialização virou um Secret com um `.sql` idempotente (`postgresql.primary.initdb.scriptsSecret`). O render recusa `scriptsConfigMap` e `extraEnvVarsSecret`.
 - **Celery com broker externo:** as URLs saíram do ConfigMap e foram para um Secret (`configs.celery.brokerURL` e `resultBackend`, ou `configs.celery.existingSecret`).
 - **Secrets:** usuários, hosts, portas, nomes e parâmetros do banco saíram dos Secrets e foram para o ConfigMap. As senhas entram codificadas (`%XX`) em `DATABASE_URL` e `GEODATABASE_URL`.
@@ -100,6 +103,7 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não 
 - **`LANGUAGE_CODE` e `LANGUAGES`:** saem entre aspas, e um código como `no` não vira booleano.
 - **Pacote:** o `.helmignore` passou a excluir `values.*.yaml` e `manifest.yml`, para que values com senhas não entrem no pacote.
 - **Nome do init container do nginx:** `wait-for-geoserevr` virou `wait-for-geoserver`.
+- **Backup incompleto passava como sucesso.** Quando o `pg_dump` falhava numa tabela, por exemplo com servidor PostgreSQL mais novo que o `pg_dump` da imagem, o GeoNode só registrava `DUMP FAILED FOR TABLE` e terminava com "Backup Finished". O Job agora falha, lista as tabelas e não roda a retenção. O arquivo incompleto fica no volume.
 
 ## 0.7.0
 

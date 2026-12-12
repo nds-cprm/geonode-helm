@@ -43,6 +43,32 @@ data:
     apps  = {{ join "," $apps }}
     dumps = {{ join "," $dumps }}
     {{- end }}
+  # Backup run by the backup CronJob: "manage.py backup", failing also when a table dump failed. GeoNode only
+  # logs "DUMP FAILED FOR TABLE <table>" (e.g. pg_dump older than the database server) and still ends with
+  # "Backup Finished" and exit code 0, leaving a backup without that vector data. The incomplete backup is kept
+  # (the database fixtures and the GeoServer catalog in it are still usable); the
+  # retention does not run after a failed backup.
+  # Usage: backup.sh <backup dir>
+  backup.sh: |-
+    #!/bin/sh
+    set -u
+    DIR="$1"
+    LOG=$(mktemp)
+    trap 'rm -f "$LOG" "$LOG.rc"' EXIT
+    # sh has no pipefail: the exit code of manage.py goes through a file
+    { python manage.py backup --backup-dir="$DIR" --config=/var/run/geonode/backup-restore/settings.ini --force 2>&1
+      echo $? > "$LOG.rc"; } | tee "$LOG"
+    rc=$(cat "$LOG.rc" 2>/dev/null || echo 1)
+    if [ "$rc" -ne 0 ]; then
+      echo "backup: manage.py backup FAILED (exit code $rc)" >&2
+      exit "$rc"
+    fi
+    if grep -q "DUMP FAILED" "$LOG"; then
+      echo "backup: INCOMPLETE, the dump of these tables failed:" >&2
+      grep "DUMP FAILED" "$LOG" | sed 's/.*DUMP FAILED FOR TABLE/  -/' >&2
+      echo "backup: is the database server newer than pg_dump ($(pg_dump --version))? The newest backup in $DIR misses that data" >&2
+      exit 1
+    fi
   # Backup retention, run by the backup CronJob after a successful backup.
   # Usage: prune-backups.sh <backup dir> <days> <keep last>
   # A backup is <timestamp>.zip + .md5 + .ini (geonode/br/management/commands/backup.py).

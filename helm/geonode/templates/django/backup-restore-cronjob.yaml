@@ -47,7 +47,8 @@ spec:
               command:
                 - sh
                 - '-c'
-              {{- $backup := printf "python manage.py backup --backup-dir=%s --config=/var/run/geonode/backup-restore/settings.ini --force" $backupDir }}
+              {{- /* backup.sh (backup ConfigMap) also fails when GeoNode logs "DUMP FAILED FOR TABLE" */}}
+              {{- $backup := printf "sh /var/run/geonode/backup-restore/backup.sh %s" ($backupDir | quote) }}
               {{- if $retention.enabled }}
               {{- $backup = printf "%s && sh /var/run/geonode/backup-restore/prune-backups.sh %s %d %d" $backup ($backupDir | quote) (int $retention.days) (int $retention.keepLast) }}
               {{- end }}

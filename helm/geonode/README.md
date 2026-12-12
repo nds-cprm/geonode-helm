@@ -234,6 +234,8 @@ Cada volume em `volumes` (statics, data, geoserverData, backupRestore, tmp) vira
 O CronJob `<release>-geonode-backup` roda o `manage.py backup` do GeoNode: banco, catálogo e dados do GeoServer, e arquivos enviados. O arquivo gerado vai para `<volumes.backupRestore.mountPath>/<pacote do projeto>`.
 
 - **Agenda:** `configs.backupRestore.suspend: true` (padrão) deixa o agendamento desligado; mude para `false` e ajuste o `schedule`. Para um backup avulso, crie um Job a partir do CronJob: `kubectl create job bk-$(date +%s) --from=cronjob/<release>-geonode-backup`.
+- **Versão do PostgreSQL:** o backup usa o `pg_dump` da imagem do django, que recusa servidor de versão mais nova. A `geonode/geonode:5.0.x` traz o `pg_dump` 15, por isso o PostgreSQL embutido é o 15. Com um banco externo 16 ou mais novo, use uma imagem do django com `pg_dump` igual ou mais novo que o servidor, como as do opengeosgb, que trazem o 17.
+- **Falha de dump:** se o dump de alguma tabela falha, o Job termina com erro e lista as tabelas no log, e a retenção não roda. O GeoNode sozinho só registraria `DUMP FAILED FOR TABLE` e terminaria com "Backup Finished". O arquivo incompleto fica no volume.
 - **Retenção:** `retention` apaga, depois de cada backup bem-sucedido, os backups mais antigos que `days`, mantendo sempre os `keepLast` mais novos.
 - **Apps:** `config.fixtures.apps` lista os apps Django salvos e restaurados. O restore apaga todas as tabelas do banco do GeoNode, então um app fora da lista perde os dados.
 - **Lock do GeoServer:** `geoserverLockWorkaround` contorna um bug do plugin backup-restore do GeoServer 2.27/2.28. Sem ele, o lock do `gwc/geowebcache.xml` não é liberado e o backup seguinte falha.
