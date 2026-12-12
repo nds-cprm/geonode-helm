@@ -1,0 +1,112 @@
+# Mudanças do chart geonode
+
+As versões seguem o `version` do `Chart.yaml`. Detalhes de cada opção estão no [`values.yaml`](values.yaml) e no [README](README.md).
+
+## 0.9.0 (não publicada)
+
+Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não chegou a ser publicada. O número 0.8.0 ficou com a branch que troca os subcharts da Bitnami por templates próprios, ainda não integrada.
+
+### Imagens padrão
+
+| | 0.7.0 | 0.9.0 |
+|---|---|---|
+| `appVersion` (tag do django e do celery) | 5.0.1 | 5.0.3 |
+| GeoServer e `geoserver_data` | `2.27.5-latest` | `2.28.6-latest` |
+| nginx | `1.28.0-v1` | `1.31.2-latest` (a do docker-compose do GeoNode 5.0.3) |
+| init containers e `helm test` | `busybox:latest` | `docker.io/library/busybox:1.37` (`utilityImage`) |
+
+### Quebram compatibilidade (upgrade a partir da 0.7.0)
+
+- **Valores obrigatórios.** O render falha, com uma mensagem que diz o campo, quando falta qualquer um destes:
+  - `configs.geoserver.admin.password`, que deixou de herdar `configs.admin.password`;
+  - `configs.postgres.db.password` e `geoDb.password`, ou `configs.postgres.existingSecret`;
+  - `redis.auth.password` com o Redis embutido;
+  - `postgresql.auth.postgresPassword` com o PostgreSQL embutido;
+  - `configs.languageCode`;
+  - `services.nginx.config.resolver`.
+
+  Para manter uma instalação existente, ponha em `configs.geoserver.admin.password` a senha atual do admin do GeoServer.
+- **Regras das senhas:**
+  - as senhas do banco e do admin do GeoServer só aceitam letras, dígitos e `@ % + , . / : = _ -`;
+  - a senha do Redis não aceita caracteres especiais de URL;
+  - a senha antiga do default do Redis (`123456`) é recusada;
+  - pelo `values.schema.json`, senhas só com dígitos precisam ir entre aspas.
+- **nginx:**
+  - o Service passou de `geonode` para `<release>-geonode-nginx`, e o Ingress acompanha;
+  - o label `app.kubernetes.io/instance` passou a ser o nome do release. Como o seletor de um Deployment é imutável, o `helm upgrade` comum falha. Antes do primeiro upgrade, rode `kubectl delete deploy <release>-geonode-nginx --cascade=orphan` (veja "Upgrade" no README).
+- **NetworkPolicy ligada por padrão** (`networkPolicy.enabled: true`):
+  - os pods do release só aceitam conexões entre si, e o nginx também do controlador de ingress;
+  - Redis, memcached e PostgreSQL embutidos aceitam só os pods do release;
+  - clientes de outros namespaces que chamavam django, GeoServer ou Redis direto deixam de alcançá-los.
+- **Backup:**
+  - no modo geonode-project, os backups vão para `<mountPath>/<pacote do projeto>`;
+  - o CronJob passou a se chamar `<fullname>-backup`;
+  - a retenção vem ligada: mantém os 3 mais novos e apaga os com mais de 30 dias;
+  - `concurrencyPolicy` passou a `Forbid`;
+  - `layernameFilter` e `layernameExcludeFilter` viraram `datasetNameFilter` e `datasetNameExcludeFilter`.
+- **PostgreSQL embutido:** o script de inicialização virou um Secret com um `.sql` idempotente (`postgresql.primary.initdb.scriptsSecret`). O render recusa `scriptsConfigMap` e `extraEnvVarsSecret`.
+- **Celery com broker externo:** as URLs saíram do ConfigMap e foram para um Secret (`configs.celery.brokerURL` e `resultBackend`, ou `configs.celery.existingSecret`).
+- **Secrets:** usuários, hosts, portas, nomes e parâmetros do banco saíram dos Secrets e foram para o ConfigMap. As senhas entram codificadas (`%XX`) em `DATABASE_URL` e `GEODATABASE_URL`.
+- **Removidos:**
+  - suporte ao django-haystack (`configs.haystack`);
+  - bloco `rabbitmq`;
+  - variáveis de monitoring;
+  - `GEONODE_INSTANCE_NAME`.
+- **Reinício no primeiro upgrade:** todos os pods reiniciam uma vez, porque ganham as anotações de checksum.
+
+### Novidades
+
+- **Dois modos:** `configs.geonodeProject` (GeoNode oficial ou projeto derivado do geonode-project), com `services.geoserver.dataInit` para imagens que já trazem o data dir.
+- **Secrets externos:**
+  - `configs.existingSecret` para o Secret principal;
+  - `configs.postgres.existingSecret` para o banco;
+  - `configs.celery.existingSecret` para o broker.
+- **HTTPS:** `configs.externalProxy.forwardScheme` gera `PUBLIC_SCHEME`, `EXTERNAL_PROXY_ENABLED` e cookies `Secure` quando o esquema público é https.
+- **Ambiente e pods:**
+  - `configs.extraEnv` e `services.<componente>.extraEnv`;
+  - `strategy` e `podAnnotations` por componente;
+  - checksums do ConfigMap e dos Secrets do chart.
+- **`services.nginx.bootHostAlias`:** evita a espera de ~2m20s no boot do django e do celery e o crash loop do celery.
+- **`securityContext`:**
+  - os containers utilitários atendem ao PSA `restricted`;
+  - `global.compatibility.openshift.adaptSecurityContext` adapta esses containers à SCC do OpenShift.
+- **Backup e restore:**
+  - retenção dos backups (`configs.backupRestore.retention`);
+  - lista de fixtures do GeoNode 5;
+  - filtros do GeoServer no `settings.ini`;
+  - contorno do lock do GeoWebCache (`geoserverLockWorkaround`);
+  - `restore.sh` montado no pod do django;
+  - `services.geoserver.parallelDataDirLoader`, desligado por padrão para o restore do catálogo não travar.
+- **`values.schema.json`** com os valores mínimos, usado pelo formulário do console do OpenShift.
+- **Validações no render:**
+  - `configs.languageCode` no GeoNode oficial com o cliente MapStore;
+  - HPA sem `requests` do recurso usado como meta.
+- **`helm test`:** um pod por verificação (django e GeoServer pelo Service do nginx, e o endereço público opcional), com `tests.timeout`.
+- **`resources`:**
+  - definidos para Redis, memcached e PostgreSQL embutidos, no lugar do preset "nano" da Bitnami;
+  - `utilityImage.resources` e `configs.backupRestore.resources`.
+- **Exemplos e documentação:**
+  - `examples/resources.yaml`, com valores para homologação e produção e o heap do GeoServer proporcional ao limite do container;
+  - `startupProbe` no django e no GeoServer, e timeout na liveness do celery;
+  - `configs.catalogue.defaultFormat` para o formato de metadados do catálogo;
+  - README do chart, NOTES depois do install e exemplos de instalação em `examples/`.
+
+### Correções
+
+- **`PRINT_BASE_URL`:** o padrão usava `{geoserver_ui}`, que nada troca, e a impressão de mapas não funcionava. Agora é `{siteurl}`, trocado pela URL pública. Values com `{geoserver_ui}` recebem a mesma troca.
+- **`helm test`:** o teste antigo sempre falhava, porque o `wget` gravava em `/` sem permissão.
+- **Pods do Job de backup:** tinham os labels do django e entravam no seletor do Service dele.
+- **Label de versão do nginx:** não saía.
+- **`LANGUAGE_CODE` e `LANGUAGES`:** saem entre aspas, e um código como `no` não vira booleano.
+- **Pacote:** o `.helmignore` passou a excluir `values.*.yaml` e `manifest.yml`, para que values com senhas não entrem no pacote.
+- **Nome do init container do nginx:** `wait-for-geoserevr` virou `wait-for-geoserver`.
+
+## 0.7.0
+
+- GeoNode 5.0.1.
+- Redis no lugar do RabbitMQ como broker do Celery.
+- Variáveis exclusivas do GeoNode 5.
+
+## 0.5.1
+
+- GeoNode 4.4.4.

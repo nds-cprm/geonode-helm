@@ -7,7 +7,7 @@ O mesmo chart atende a dois modos:
 - **GeoNode oficial**, com as imagens `docker.io/geonode/*`;
 - **projeto derivado do [geonode-project](https://github.com/GeoNode/geonode-project)**, como o opengeosgb, com as imagens do próprio projeto.
 
-A referência completa das chaves é o [`values.yaml`](values.yaml), que tem um comentário em cada opção que não é óbvia. Este README explica as decisões e os cuidados que o values não mostra.
+A referência completa das chaves é o [`values.yaml`](values.yaml), que tem um comentário em cada opção que não é óbvia. Este README explica as decisões e os cuidados que o values não mostra. As mudanças de cada versão, inclusive as que quebram compatibilidade, estão no [CHANGELOG](CHANGELOG.md).
 
 ## Requisitos
 
@@ -257,6 +257,9 @@ O `helm test` para no primeiro teste que falha, e os outros aparecem com o statu
 Logo depois de uma instalação, o acesso pelo Ingress pode responder 503 por alguns segundos, até o controlador receber o endpoint do nginx.
 
 ## Upgrade
+
+Antes de um upgrade, leia as mudanças que quebram compatibilidade no [CHANGELOG](CHANGELOG.md).
+
 
 - **Pods que reiniciam sozinhos:** os pods têm checksum do ConfigMap e dos Secrets do chart, então reiniciam quando esses valores mudam. Secrets externos (`existingSecret`) não entram no checksum.
 - **Seletor do nginx, ao vir de versões antigas:** o label `app.kubernetes.io/instance` do nginx passou a ser o nome do release. Como o `spec.selector` de um Deployment é imutável, um `helm upgrade` comum falha e deixa o site em 503 (recupere com `helm rollback`). Antes do primeiro upgrade:

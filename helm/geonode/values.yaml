@@ -421,8 +421,8 @@ services:
     image:
       repository: docker.io/geonode/nginx
       pullPolicy: IfNotPresent
-      # Overrides the image tag whose default is the chart appVersion.
-      tag: "1.28.0-v1"
+      # The nginx image of the GeoNode release in appVersion (docker-compose.yml of GeoNode 5.0.3)
+      tag: "1.31.2-latest"
 
     config:
       resolver: ''
@@ -622,11 +622,11 @@ services:
       app:
         repository: docker.io/geonode/geoserver
         pullPolicy: &geoserverPullPolicy IfNotPresent
-        tag: &geoserverTag "2.27.5-latest"
+        # GeoNode 5.0.3 ships 2.28.5; 2.28.6 is the latest 2.28 (the backup workarounds target 2.27/2.28)
+        tag: &geoserverTag "2.28.6-latest"
       data:
         repository: geonode/geoserver_data
         pullPolicy: *geoserverPullPolicy
-        # Overrides the image tag whose default is the chart appVersion.
         tag: *geoserverTag
 
     # Init container that copies the data dir from image.data into an empty geoserverData volume.
@@ -705,6 +705,20 @@ services:
 redis:
   enabled: true
   architecture: standalone
+  # Bitnami stopped publishing the free images in 2025-08: the subchart default (bitnami/redis:latest) is not kept
+  # up to date. bitnamilegacy keeps the last builds; pin the tag so the image does not change under the release.
+  # Redis 7, as the docker-compose.yml of GeoNode 5.0.3 and geonode-project (redis:7-alpine); 7.4.3 is the last 7.x
+  # build in bitnamilegacy.
+  image:
+    repository: bitnamilegacy/redis
+    tag: 7.4.3-debian-12-r0
+  # The subchart default loads the RediSearch and ReJSON modules, bundled only with Redis 8: the Redis 7 image has
+  # no modules folder and redis-server exits. The Celery broker needs no module.
+  commonConfiguration: |-
+    # Enable AOF https://redis.io/topics/persistence#append-only-file
+    appendonly yes
+    # Disable RDB persistence, AOF persistence already enabled.
+    save ""
   # Explicit resources replace the subchart "nano" preset (150m CPU limit, 192Mi), too small for the Celery broker
   # and results under load
   master:
@@ -741,6 +755,8 @@ memcached:
                 org.geonode/network: "{{ .Release.Name }}-{{ .Release.Namespace }}"
   image:
     repository: bitnamilegacy/memcached
+    # Pinned: the subchart default is "latest"
+    tag: 1.6.39-debian-12-r1
   # Explicit resources replace the subchart "nano" preset. The image default cache is 64MB; raise the memory
   # together with the cache size (extraEnvVars: [{name: MEMCACHED_CACHE_SIZE, value: "<MB>"}]).
   resources:
@@ -756,9 +772,14 @@ memcached:
 
 postgresql:
   enabled: true
+  # PostgreSQL 15, as the docker-compose.yml of GeoNode 5.0.3 (geonode/postgis:15-3.5). The backup ("manage.py
+  # backup") runs pg_dump from the django image, which refuses a newer server: geonode/geonode:5.0.x has
+  # pg_dump 15, so with a 16+ server the backup leaves out the vector data. With an image that has a newer
+  # pg_dump (e.g. opengeosgb, pg_dump 17) the server may be up to that version. 15.10.0 is the last 15.x build in
+  # bitnamilegacy. Bitnami stopped publishing the free images in 2025-08 (see redis.image).
   image:
     repository: bitnamilegacy/postgresql
-    tag: 17.6.0
+    tag: 15.10.0-debian-12-r2
   auth:
     # Required when postgresql.enabled (or auth.existingSecret, a Secret of the subchart)
     postgresPassword: ""
