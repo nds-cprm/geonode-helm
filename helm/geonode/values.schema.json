@@ -1,0 +1,368 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GeoNode",
+  "description": "Minimum values to bring GeoNode up. Every other key of values.yaml can still be set in the YAML view. The chart checks the conditional rules (Redis, bundled PostgreSQL, existing Secrets) when it renders.",
+  "type": "object",
+  "properties": {
+    "ingress": {
+      "type": "object",
+      "title": "Ingress",
+      "properties": {
+        "hostname": {
+          "type": "string",
+          "title": "Public hostname",
+          "description": "Host name of the site, without scheme or path. Empty: <release>.<namespace>.<configs.domain>.",
+          "default": ""
+        },
+        "tlsSecretName": {
+          "type": "string",
+          "title": "TLS Secret",
+          "description": "Secret with the certificate of the hostname. Empty: no TLS in the Ingress.",
+          "default": ""
+        }
+      }
+    },
+    "configs": {
+      "type": "object",
+      "title": "GeoNode",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "title": "Cluster apps domain",
+          "description": "Used for the hostname when ingress.hostname is empty.",
+          "default": "apps-crc.testing"
+        },
+        "geonodeProject": {
+          "type": "object",
+          "title": "GeoNode project",
+          "properties": {
+            "name": {
+              "type": "string",
+              "title": "Project name",
+              "description": "Python package of the geonode-project (geonode for the official GeoNode).",
+              "default": "geonode"
+            },
+            "isGeoNodeProject": {
+              "type": "boolean",
+              "title": "Image built from geonode-project",
+              "description": "On: app in /usr/src/project (e.g. opengeosgb). Off: official GeoNode image (/usr/src/geonode).",
+              "default": false
+            }
+          }
+        },
+        "existingSecret": {
+          "type": "string",
+          "title": "Existing main Secret",
+          "description": "Secret made outside the chart with SECRET_KEY, ADMIN_PASSWORD, GEOSERVER_ADMIN_PASSWORD, OAUTH2_API_KEY, OAUTH2_CLIENT_ID and OAUTH2_CLIENT_SECRET. When set, the Django secret key, admin passwords and OAuth2 values below are ignored.",
+          "default": ""
+        },
+        "django": {
+          "type": "object",
+          "title": "Django",
+          "properties": {
+            "secretKey": {
+              "type": "string",
+              "title": "Django SECRET_KEY",
+              "description": "Required unless configs.existingSecret is set. A long random value; keep it stable."
+            }
+          },
+          "required": [
+            "secretKey"
+          ]
+        },
+        "admin": {
+          "type": "object",
+          "title": "GeoNode administrator",
+          "properties": {
+            "user": {
+              "type": "string",
+              "title": "GeoNode admin user",
+              "description": "",
+              "default": "admin"
+            },
+            "email": {
+              "type": "string",
+              "title": "GeoNode admin e-mail",
+              "description": "",
+              "default": "admin@geonode.cluster.local"
+            },
+            "password": {
+              "type": "string",
+              "title": "GeoNode admin password",
+              "description": "Required unless configs.existingSecret is set. Applied only on the first start (empty database); later, change it in GeoNode first."
+            }
+          },
+          "required": [
+            "user",
+            "password"
+          ]
+        },
+        "geoserver": {
+          "type": "object",
+          "title": "GeoServer",
+          "properties": {
+            "admin": {
+              "type": "object",
+              "title": "GeoServer administrator",
+              "properties": {
+                "user": {
+                  "type": "string",
+                  "title": "GeoServer admin user",
+                  "description": "Empty: configs.admin.user.",
+                  "default": ""
+                },
+                "password": {
+                  "type": "string",
+                  "title": "GeoServer admin password",
+                  "description": "Required unless configs.existingSecret is set; it does not fall back to the GeoNode admin password. Applied only on the first start of the data dir; later, change it in GeoServer first. Only letters, digits and @ % + , . / : = _ - (the GeoNode and GeoServer entrypoints pass it through the shell unquoted).",
+                  "pattern": "^[A-Za-z0-9@%+,./:=_-]*$"
+                }
+              },
+              "required": [
+                "password"
+              ]
+            }
+          }
+        },
+        "oAuth2": {
+          "type": "object",
+          "title": "OAuth2 between GeoNode and GeoServer",
+          "properties": {
+            "apiKey": {
+              "type": "string",
+              "title": "OAuth2 API key",
+              "description": "Required unless configs.existingSecret is set."
+            },
+            "clientId": {
+              "type": "string",
+              "title": "OAuth2 client id",
+              "description": "Required unless configs.existingSecret is set."
+            },
+            "secret": {
+              "type": "string",
+              "title": "OAuth2 client secret",
+              "description": "Required unless configs.existingSecret is set."
+            }
+          },
+          "required": [
+            "apiKey",
+            "clientId",
+            "secret"
+          ]
+        },
+        "postgres": {
+          "type": "object",
+          "title": "PostgreSQL credentials",
+          "properties": {
+            "existingSecret": {
+              "type": "string",
+              "title": "Existing database Secret",
+              "description": "Secret made outside the chart with GEONODE_DATABASE_PASSWORD, GEONODE_GEODATABASE_PASSWORD, DATABASE_URL and GEODATABASE_URL (password percent-encoded). Not with postgresql.enabled.",
+              "default": ""
+            },
+            "host": {
+              "type": "string",
+              "title": "Database host",
+              "description": "Required when postgresql.enabled is off (external PostgreSQL with PostGIS).",
+              "default": ""
+            },
+            "port": {
+              "type": "integer",
+              "title": "Database port",
+              "default": 5432,
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "db": {
+              "type": "object",
+              "title": "GeoNode database",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Database name",
+                  "description": "",
+                  "default": "geonode"
+                },
+                "user": {
+                  "type": "string",
+                  "title": "Database user",
+                  "description": "",
+                  "default": "geonode"
+                },
+                "password": {
+                  "type": "string",
+                  "title": "Password",
+                  "description": "Required unless configs.postgres.existingSecret is set. Only letters, digits and @ % + , . / : = _ - (the GeoNode and GeoServer entrypoints pass it through the shell unquoted).",
+                  "pattern": "^[A-Za-z0-9@%+,./:=_-]*$"
+                }
+              },
+              "required": [
+                "name",
+                "user",
+                "password"
+              ]
+            },
+            "geoDb": {
+              "type": "object",
+              "title": "Spatial data database",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "title": "Database name",
+                  "description": "",
+                  "default": "geonode_data"
+                },
+                "user": {
+                  "type": "string",
+                  "title": "Database user",
+                  "description": "",
+                  "default": "geonode_data"
+                },
+                "password": {
+                  "type": "string",
+                  "title": "Password",
+                  "description": "Required unless configs.postgres.existingSecret is set. Only letters, digits and @ % + , . / : = _ - (the GeoNode and GeoServer entrypoints pass it through the shell unquoted).",
+                  "pattern": "^[A-Za-z0-9@%+,./:=_-]*$"
+                }
+              },
+              "required": [
+                "name",
+                "user",
+                "password"
+              ]
+            }
+          }
+        },
+        "celery": {
+          "type": "object",
+          "title": "Celery broker",
+          "properties": {
+            "existingSecret": {
+              "type": "string",
+              "title": "Existing broker Secret",
+              "description": "Only with redis.enabled off: Secret with BROKER_URL and CELERY_RESULT_BACKEND.",
+              "default": ""
+            },
+            "brokerURL": {
+              "type": "string",
+              "title": "Broker URL",
+              "description": "Only with redis.enabled off, e.g. redis://:<password>@redis:6379/0.",
+              "default": ""
+            },
+            "resultBackend": {
+              "type": "string",
+              "title": "Result backend URL",
+              "description": "Only with redis.enabled off.",
+              "default": ""
+            }
+          }
+        }
+      },
+      "required": [
+        "django",
+        "admin",
+        "geoserver",
+        "oAuth2",
+        "postgres"
+      ]
+    },
+    "services": {
+      "type": "object",
+      "title": "Services",
+      "properties": {
+        "nginx": {
+          "type": "object",
+          "title": "nginx",
+          "properties": {
+            "config": {
+              "type": "object",
+              "title": "nginx",
+              "properties": {
+                "resolver": {
+                  "type": "string",
+                  "title": "DNS resolver",
+                  "description": "Required. Address of the cluster DNS used by nginx, e.g. 10.96.0.10 (Kubernetes) or dns-default.openshift-dns.svc.cluster.local (OpenShift)."
+                }
+              },
+              "required": [
+                "resolver"
+              ]
+            }
+          },
+          "required": [
+            "config"
+          ]
+        }
+      },
+      "required": [
+        "nginx"
+      ]
+    },
+    "redis": {
+      "type": "object",
+      "title": "Redis (Celery broker)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Bundled Redis",
+          "description": "Off: set the broker in configs.celery.",
+          "default": true
+        },
+        "auth": {
+          "type": "object",
+          "title": "Authentication",
+          "properties": {
+            "password": {
+              "type": "string",
+              "title": "Redis password",
+              "description": "Required with the bundled Redis unless auth.existingSecret is set. The port is reachable from the whole cluster. No URL special characters (@ : / ? # % [ ] or space); the old default 123456 is refused.",
+              "pattern": "^[^@:/?#%\\[\\] ]*$",
+              "not": {
+                "const": "123456"
+              }
+            },
+            "existingSecret": {
+              "type": "string",
+              "title": "Existing Redis Secret",
+              "description": "Secret with the Redis password (key auth.existingSecretPasswordKey).",
+              "default": ""
+            }
+          }
+        }
+      }
+    },
+    "postgresql": {
+      "type": "object",
+      "title": "PostgreSQL",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Bundled PostgreSQL",
+          "description": "For development and tests. Off: set configs.postgres.host to an external PostgreSQL with PostGIS.",
+          "default": true
+        },
+        "auth": {
+          "type": "object",
+          "title": "Authentication",
+          "properties": {
+            "postgresPassword": {
+              "type": "string",
+              "title": "postgres user password",
+              "description": "Required with the bundled PostgreSQL unless auth.existingSecret is set."
+            },
+            "existingSecret": {
+              "type": "string",
+              "title": "Existing PostgreSQL Secret",
+              "description": "Secret of the PostgreSQL subchart.",
+              "default": ""
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "configs",
+    "services"
+  ]
+}
