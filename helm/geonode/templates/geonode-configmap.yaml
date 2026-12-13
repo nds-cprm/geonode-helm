@@ -25,7 +25,7 @@ data:
   {{- end }}
   LANGUAGE_CODE: {{ required "configs.languageCode is required" .Values.configs.languageCode | toString | quote }}
   
-  DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (include "geonode.appPackage" .) ( .Values.configs.django.settings.override | ternary "local_settings" "settings" ) }}
+  DJANGO_SETTINGS_MODULE: {{ printf "%s.%s" (include "geonode.appPackage" .) (ternary "local_settings" "settings" (eq (include "geonode.localSettings.enabled" .) "true")) }}
 
   # Admin users (the passwords are in the main Secret)
   ADMIN_USERNAME: {{ .Values.configs.admin.user | toString | quote }}

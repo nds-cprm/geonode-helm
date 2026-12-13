@@ -51,6 +51,7 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não 
 - **Celery com broker externo:** as URLs saíram do ConfigMap e foram para um Secret (`configs.celery.brokerURL` e `resultBackend`, ou `configs.celery.existingSecret`).
 - **Secrets:** usuários, hosts, portas, nomes e parâmetros do banco saíram dos Secrets e foram para o ConfigMap. As senhas entram codificadas (`%XX`) em `DATABASE_URL` e `GEODATABASE_URL`.
 - **uWSGI:** `services.django.uwsgi.override`, que trocava o `uwsgi.ini` da imagem por um arquivo fixo do template, foi substituído por `configs.uwsgi.config`, um mapa de opções passado ao uWSGI num segundo `--ini`, por cima do arquivo da imagem. O render falha se `services.django.uwsgi` ainda estiver nos values.
+- **Settings do Django:** `configs.django.settings.override` saiu. O `local_settings.py` passou a ser um complemento do settings do pacote: importa `<projeto>.settings` no modo geonode-project (antes importava sempre `geonode.settings`, o que descartava o settings do projeto) e é ativado por `configs.django.settings.content`. O render falha com `override: true`; `override: false` é ignorado.
 - **Log do Celery:** `configs.celery.log.file` e `configs.celery.beat.logFile` passaram de `/var/log/celery.log` e `/var/log/celery_beat.log` para `/dev/stdout`: o log do worker, do harvester e do beat aparece no `kubectl logs` e não cresce mais num arquivo dentro do container. Para voltar aos arquivos, defina os caminhos antigos nos values. O `examples/values-opengeosgb.yaml` deixou de definir `/var/log/geonode/celery*.log` e usa o padrão.
 - **Removidos:**
   - suporte ao django-haystack (`configs.haystack`);
@@ -72,6 +73,7 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não 
   - `strategy` e `podAnnotations` por componente;
   - checksums do ConfigMap e dos Secrets do chart.
 - **`configs.uwsgi.config`:** opções do uWSGI do django (workers, `reload-on-rss`, `harakiri`...), aplicadas por cima do `uwsgi.ini` da imagem, nos dois modos. O padrão `logto: /dev/stdout` manda o log do uWSGI e do Django para o `kubectl logs`: o `uwsgi.ini` da imagem oficial e do geonode-project gravava num arquivo dentro do container. O render recusa opções `cron` e `processes` sem `cheaper` e `cheaper-initial`.
+- **Complemento de settings de outras fontes:** `configs.django.settings.useSecret` guarda o `content` num Secret; `existingConfigMap` e `existingSecret` (com `existingKey`) usam um objeto feito fora do chart. O ConfigMap e o Secret gerados entram no checksum dos pods.
 - **`examples/resources.yaml`:** workers do uWSGI limitados (`configs.uwsgi.config` com 12 workers e `reload-on-rss: 512`), com números medidos no minikube, e request de CPU do django em 1.
 - **`services.nginx.bootHostAlias`:** evita a espera de ~2m20s no boot do django e do celery e o crash loop do celery.
 - **`securityContext`:**

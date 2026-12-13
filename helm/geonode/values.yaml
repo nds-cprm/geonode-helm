@@ -146,9 +146,22 @@ configs:
   existingSecret: ""
   django: 
     secretKey: ''
-    settings: 
-      override: false
+    # Optional local_settings.py, a complement to the settings of the image. The chart mounts it next to the
+    # package settings.py and sets DJANGO_SETTINGS_MODULE=<package>.local_settings in django, celery and the
+    # backup CronJob. It must import the package settings first, so it sees every value already defined:
+    # "from geonode.settings import *" in the official mode, "from <project>.settings import *" in
+    # geonode-project mode. Use one source only:
+    settings:
+      # Python code; the chart adds the import line above it
       content: ''
+      # with content: keep it in a Secret instead of a ConfigMap, when it has credentials
+      useSecret: false
+      # A ConfigMap or Secret made outside the chart, with the whole file (import line included). Pods do not
+      # restart when it changes: use "kubectl rollout restart"
+      existingConfigMap: ''
+      existingSecret: ''
+      # key of the file in existingConfigMap/existingSecret
+      existingKey: local_settings.py
   admin:
     email: admin@geonode.cluster.local
     user: admin

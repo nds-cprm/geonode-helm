@@ -88,11 +88,8 @@ spec:
             - mountPath: {{ .backupRestore.mountPath }}
               name: backup-restore
             {{- end }}
-            {{- if .Values.configs.django.settings.override }}
-            - name: local-settings
-              mountPath: {{ include "geonode.localSettingsPath" $ }}
-              subPath: local_settings.py
-              readOnly: true
+            {{- if include "geonode.localSettings.enabled" $ }}
+            {{- include "geonode.localSettings.volumeMount" $ | nindent 12 }}
             {{- end }}
       initContainers:
         - name: wait-for-django
@@ -137,9 +134,7 @@ spec:
         - name: tmp
           persistentVolumeClaim:
             claimName: {{ include "geonode.tmp-pvc" . }}
-        {{- if .Values.configs.django.settings.override }}
-        - name: local-settings
-          configMap:
-            name: {{ include "geonode.settings-local" . }}
+        {{- if include "geonode.localSettings.enabled" . }}
+        {{- include "geonode.localSettings.volume" . | nindent 8 }}
         {{- end }}
 status: {}

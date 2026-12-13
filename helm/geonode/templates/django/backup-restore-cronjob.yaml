@@ -96,11 +96,8 @@ spec:
                 {{- toYaml . | nindent 16 }}
               {{- end }}
               volumeMounts:
-                {{- if .Values.configs.django.settings.override }}
-                - name: local-settings
-                  mountPath: {{ include "geonode.localSettingsPath" $ }}
-                  subPath: local_settings.py
-                  readOnly: true
+                {{- if include "geonode.localSettings.enabled" $ }}
+                {{- include "geonode.localSettings.volumeMount" $ | nindent 16 }}
                 {{- end }}
                 {{- with .Values.volumes }}
                 - mountPath: {{ .statics.mountPath }}
@@ -145,10 +142,8 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}      
           volumes:
-            {{- if .Values.configs.django.settings.override }}
-            - name: local-settings
-              configMap:
-                name: {{ include "geonode.settings-local" . }}
+            {{- if include "geonode.localSettings.enabled" . }}
+            {{- include "geonode.localSettings.volume" . | nindent 12 }}
             {{- end }}
             - name: statics
               persistentVolumeClaim:

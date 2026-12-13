@@ -76,10 +76,69 @@ Django settings package: the project name (geonode-project) or "geonode" (offici
 {{- end }}
 
 {{/*
-Path where the local_settings.py override is mounted, next to the package's settings.py
+Path where the local_settings.py complement is mounted, next to the package's settings.py
 */}}
 {{- define "geonode.localSettingsPath" -}}
 {{- printf "%s/%s/local_settings.py" (include "geonode.appDir" .) (include "geonode.appPackage" .) -}}
+{{- end }}
+
+{{/*
+"true" when there is a local_settings.py complement (configs.django.settings): inline content, an existing
+ConfigMap or an existing Secret. Also validates the settings block.
+*/}}
+{{- define "geonode.localSettings.enabled" -}}
+{{- $s := .Values.configs.django.settings | default dict -}}
+{{- if $s.override -}}
+{{- fail "configs.django.settings.override was removed: the local_settings.py is now a complement that imports the package settings (geonode.settings, or <project>.settings in geonode-project mode). Set configs.django.settings.content (or existingConfigMap/existingSecret) and remove override" -}}
+{{- end -}}
+{{- $sources := 0 -}}
+{{- range (list $s.content $s.existingConfigMap $s.existingSecret) }}{{ if . }}{{ $sources = add1 $sources }}{{ end }}{{ end -}}
+{{- if gt $sources 1 -}}
+{{- fail "configs.django.settings: use only one of content, existingConfigMap and existingSecret" -}}
+{{- end -}}
+{{- if and $s.useSecret (not $s.content) -}}
+{{- fail "configs.django.settings.useSecret applies only to content (an existing object is used as it is)" -}}
+{{- end -}}
+{{- if gt $sources 0 }}true{{ end -}}
+{{- end }}
+
+{{/*
+Name of the ConfigMap or Secret made by the chart from configs.django.settings.content
+*/}}
+{{- define "geonode.settings-local" -}}
+{{- printf "%s-local-settings" (include "geonode.fullname" .) }}
+{{- end }}
+
+{{/*
+Volume with the local_settings.py complement (use only when geonode.localSettings.enabled)
+*/}}
+{{- define "geonode.localSettings.volume" -}}
+{{- $s := .Values.configs.django.settings -}}
+- name: local-settings
+{{- if $s.existingSecret }}
+  secret:
+    secretName: {{ $s.existingSecret }}
+{{- else if $s.existingConfigMap }}
+  configMap:
+    name: {{ $s.existingConfigMap }}
+{{- else if $s.useSecret }}
+  secret:
+    secretName: {{ include "geonode.settings-local" . }}
+{{- else }}
+  configMap:
+    name: {{ include "geonode.settings-local" . }}
+{{- end }}
+{{- end }}
+
+{{/*
+Mount of the local_settings.py complement, next to the package's settings.py
+*/}}
+{{- define "geonode.localSettings.volumeMount" -}}
+{{- $s := .Values.configs.django.settings -}}
+- name: local-settings
+  mountPath: {{ include "geonode.localSettingsPath" . }}
+  subPath: {{ ternary ($s.existingKey | default "local_settings.py") "local_settings.py" (or (not (empty $s.existingConfigMap)) (not (empty $s.existingSecret))) }}
+  readOnly: true
 {{- end }}
 
 {{/*
@@ -91,10 +150,6 @@ Define configmaps
 
 {{- define "geonode.uwsgi-override" -}}
 {{- printf "%s-uwsgi-conf" (include "geonode.fullname" .) }}
-{{- end }}
-
-{{- define "geonode.settings-local" -}}
-{{- printf "%s-local-settings" (include "geonode.fullname" .) }}
 {{- end }}
 
 {{- define "geonode.backup-restore-settings" -}}
@@ -342,12 +397,12 @@ Official GeoNode with the MapStore client: geonode/settings.py keeps only the Ma
 (all five when configs.languages is empty), and Django refuses a LANGUAGE_CODE outside them
 (translation.E004, the django pod does not start). Fails at render time with the same rule:
 LANGUAGE_CODE, or its part before a hyphen, must be one of the kept codes, or a kept code must start
-with that part and a hyphen. Skipped for geonode-project images and with configs.django.settings.override,
-which may redefine LANGUAGES.
+with that part and a hyphen. Skipped for geonode-project images and with a local_settings.py complement
+(configs.django.settings), which may redefine LANGUAGES.
 */}}
 {{- define "geonode.checkLanguages" -}}
 {{- $c := .Values.configs -}}
-{{- if and (not $c.geonodeProject.isGeoNodeProject) (eq ($c.gisClient.layerPreviewLibrary | default "mapstore") "mapstore") (not $c.django.settings.override) -}}
+{{- if and (not $c.geonodeProject.isGeoNodeProject) (eq ($c.gisClient.layerPreviewLibrary | default "mapstore") "mapstore") (not (include "geonode.localSettings.enabled" .)) -}}
 {{- $mapstore := list "de-de" "en-us" "es-es" "fr-fr" "it-it" -}}
 {{- $kept := list -}}
 {{- range $ms := $mapstore -}}
@@ -375,7 +430,7 @@ which may redefine LANGUAGES.
 {{- if hasPrefix (printf "%s-" (first $parts)) . -}}{{- $ok = true -}}{{- end -}}
 {{- end -}}
 {{- if not $ok -}}
-{{- fail (printf "configs.languageCode %q is not available in the official GeoNode with the MapStore client: geonode/settings.py keeps only de-de, en-us, es-es, fr-fr and it-it, and with these configs.languages only [%s] remain, so Django refuses it (translation.E004). Use one of them (e.g. en or en-us), a geonode-project image (configs.geonodeProject.isGeoNodeProject) or configs.django.settings.override to redefine LANGUAGES" (toString $c.languageCode) (join ", " $kept)) -}}
+{{- fail (printf "configs.languageCode %q is not available in the official GeoNode with the MapStore client: geonode/settings.py keeps only de-de, en-us, es-es, fr-fr and it-it, and with these configs.languages only [%s] remain, so Django refuses it (translation.E004). Use one of them (e.g. en or en-us), a geonode-project image (configs.geonodeProject.isGeoNodeProject) or a local_settings.py complement (configs.django.settings.content) to redefine LANGUAGES" (toString $c.languageCode) (join ", " $kept)) -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

@@ -99,7 +99,7 @@ Em vez de pôr as senhas nos values, use Secrets criados fora do chart:
 | `services.geoserver.parallelDataDirLoader` | carregador paralelo do data dir. Desligado por padrão, porque trava o restore do catálogo no plugin backup-restore 2.27/2.28 |
 | `configs.geoserver.javaOpts` | `JAVA_OPTS` inteiro do GeoServer. `{siteurl}` vira a URL pública (veja [Impressão](#impressão-de-mapas)) |
 | `configs.uwsgi.config` | opções do uWSGI do django, por cima do `uwsgi.ini` da imagem. O padrão manda o log para a saída do container (veja [Workers do uWSGI](#workers-do-uwsgi)) |
-| `configs.django.settings.override` | substitui o `local_settings.py` da imagem pelo conteúdo de `content` |
+| `configs.django.settings` | `local_settings.py` opcional, complemento do settings da imagem: inline (`content`, num ConfigMap ou, com `useSecret`, num Secret) ou de um ConfigMap/Secret existente (veja [Complemento de settings](#complemento-de-settings)) |
 | `configs.backupRestore` | backup agendado e restore (veja [Backup e restore](#backup-e-restore)) |
 | `volumes.<volume>` | tamanho, StorageClass, `volumeName` e `keep` de cada PVC (veja [Volumes](#volumes)) |
 | `networkPolicy` | NetworkPolicies, ligadas por padrão (veja [Segurança](#segurança)) |
@@ -124,11 +124,29 @@ services:
       ports: {http: 8080, https: 8443}
 ```
 
+## Complemento de settings
+
+O `configs.django.settings` acrescenta um `local_settings.py` ao settings da imagem, para o que não tem variável de ambiente. O chart monta o arquivo ao lado do `settings.py` do pacote (`/usr/src/geonode/geonode/` ou `/usr/src/project/<projeto>/`) no django, no celery e no CronJob de backup, e troca o `DJANGO_SETTINGS_MODULE` para `<pacote>.local_settings`. O arquivo importa primeiro o settings do pacote (`geonode.settings` ou `<projeto>.settings`), então enxerga tudo o que já foi definido e tem a palavra final.
+
+```yaml
+configs:
+  django:
+    settings:
+      content: |
+        LANGUAGES = (("en-us", "English"), ("pt-br", "Português"))
+        INSTALLED_APPS += ("meu_app",)
+```
+
+- **`content`:** código Python. O chart acrescenta a linha `from <pacote>.settings import *` antes dele e o guarda num ConfigMap, ou num Secret com `useSecret: true`, quando houver credenciais. Mudar o conteúdo reinicia os pods.
+- **`existingConfigMap` ou `existingSecret`:** um objeto feito fora do chart, com o arquivo inteiro, inclusive a linha do import. A chave é `existingKey` (padrão `local_settings.py`). Os pods não reiniciam quando ele muda: use `kubectl rollout restart`.
+- Só uma das três fontes por vez; o render falha com mais de uma.
+- **Projeto derivado:** o `settings.py` do projeto não pode importar o `local_settings` (como faz o template do geonode-project 5.0.x), senão o import fica circular e o django não sobe. A imagem `opengeosgb-geonode:1.0.0` ainda tem esse import; use uma imagem com o settings unificado.
+
 ## Idiomas
 
 No GeoNode oficial com o cliente MapStore (`configs.gisClient.layerPreviewLibrary: mapstore`), o `settings.py` do GeoNode só mantém os idiomas do MapStore: `de-de`, `en-us`, `es-es`, `fr-fr` e `it-it`. Os outros códigos de `configs.languages` são descartados sem aviso. Se o `configs.languageCode` ficar de fora, o Django não sobe (`translation.E004`), e por isso o render falha com a lista de códigos válidos.
 
-O modo geonode-project não é conferido, porque o projeto pode redefinir `LANGUAGES`. Com `configs.django.settings.override`, também não. Para usar `pt-br` no GeoNode oficial, é preciso redefinir `LANGUAGES` pelo override.
+O modo geonode-project não é conferido, porque o projeto pode redefinir `LANGUAGES`. Com um [complemento de settings](#complemento-de-settings), também não. Para usar `pt-br` no GeoNode oficial, é preciso redefinir `LANGUAGES` no complemento.
 
 ## Impressão de mapas
 
@@ -301,5 +319,4 @@ Antes de um upgrade, leia as mudanças que quebram compatibilidade no [CHANGELOG
 
 - **Celery Beat** roda dentro do container do celery: o celery não escala (veja [Escala](#escala-e-hpa)).
 - **Migrations** rodam no boot do django, não num Job de hook.
-- **`configs.django.settings.override`** substitui o `local_settings.py` inteiro. No modo geonode-project, isso descarta o `local_settings.py` da imagem do projeto.
 - **Plugin backup-restore do GeoServer 2.27/2.28:** o chart contorna dois bugs (lock do GeoWebCache e restore com o carregador paralelo), corrigidos só no GeoServer 3.0.

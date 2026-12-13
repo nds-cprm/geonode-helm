@@ -1,11 +1,26 @@
-{{- if .Values.configs.django.settings.override }}
+{{- /* local_settings.py complement from configs.django.settings.content, in a ConfigMap or, with useSecret, a Secret */}}
+{{- $enabled := include "geonode.localSettings.enabled" . }}
+{{- with .Values.configs.django.settings }}
+{{- if and $enabled .content }}
+{{- $file := printf "# Made by the geonode-helm chart from configs.django.settings.content\nfrom %s.settings import *  # noqa: F401,F403\n\n%s\n" (include "geonode.appPackage" $) (.content | trim) }}
 apiVersion: v1
+{{- if .useSecret }}
+kind: Secret
+type: Opaque
+{{- else }}
 kind: ConfigMap
+{{- end }}
 metadata:
-  name: {{ include "geonode.settings-local" . }}
+  name: {{ include "geonode.settings-local" $ }}
+  labels:
+    {{- include "django.labels" $ | nindent 4 }}
+{{- if .useSecret }}
+data:
+  local_settings.py: {{ $file | b64enc }}
+{{- else }}
 data:
   local_settings.py: |-
-    from geonode.settings import *
-
-    {{ .Values.configs.django.settings.content | indent 4 | trim }}
+    {{- $file | trimSuffix "\n" | nindent 4 }}
+{{- end }}
+{{- end }}
 {{- end }}
