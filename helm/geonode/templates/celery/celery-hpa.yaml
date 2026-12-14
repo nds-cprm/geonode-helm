@@ -1,37 +1,13 @@
-{{- $fullName := include "celery.fullname" . -}}
-{{- $labels := include "celery.labels" . -}}
+{{- include "celery.checkRoles" . }}
 {{- with .Values.services.celery }}
 {{- if .autoscaling.enabled }}
-{{- include "geonode.checkAutoscaling" (dict "name" "celery" "service" .) }}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ $fullName }}
-  labels:
-    {{- $labels | nindent 4 }}
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: {{ $fullName }}
-  minReplicas: {{ .autoscaling.minReplicas }}
-  maxReplicas: {{ .autoscaling.maxReplicas }}
-  metrics:
-    {{- if .autoscaling.targetCPUUtilizationPercentage }}
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          averageUtilization: {{ .autoscaling.targetCPUUtilizationPercentage }}
-          type: Utilization
-    {{- end }}
-    {{- if .autoscaling.targetMemoryUtilizationPercentage }}
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          averageUtilization: {{ .autoscaling.targetMemoryUtilizationPercentage }}
-          type: Utilization
-    {{- end }}
+{{- include "celery.hpa" (dict "root" $ "fullname" (include "celery.fullname" $) "labels" (include "celery.labels" $) "service" . "valuesName" "celery") }}
+{{- end }}
+{{- with .splitRoles }}
+{{- if and .enabled .harvester.enabled .harvester.autoscaling.enabled }}
+---
+{{- $name := printf "%s-harvester" (include "celery.fullname" $) }}
+{{- include "celery.hpa" (dict "root" $ "fullname" $name "labels" (include "celery.roleLabels" (dict "root" $ "name" "celery-harvester" "component" "worker")) "service" .harvester "valuesName" "celery.splitRoles.harvester") }}
+{{- end }}
 {{- end }}
 {{- end }}

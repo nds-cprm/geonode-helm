@@ -94,6 +94,7 @@ Em vez de pôr as senhas nos values, use Secrets criados fora do chart:
 | `services.<componente>.extraEnv` | variáveis de um componente, por cima do ConfigMap |
 | `services.<componente>.image` | imagens. A tag do django e do celery vem do `appVersion` do chart quando vazia |
 | `services.<componente>.strategy` | estratégia de atualização. nginx: `RollingUpdate`. django, celery e GeoServer: `Recreate` (veja [Escala](#escala-e-hpa)) |
+| `services.celery.splitRoles` | `enabled` põe beat, worker e harvester em Deployments separados (veja [Papéis do Celery](#papéis-do-celery)) |
 | `services.nginx.bootHostAlias` | faz `geonode` e `nginx` resolverem para 127.0.0.1 nos pods do django e do celery. O `invoke update` das imagens procura esses nomes em laço; sem o alias, cada pod espera ~2m20s no boot e o celery entra em crash loop |
 | `services.geoserver.dataInit.enabled` | copia o data dir da imagem `geoserver_data` para o volume vazio |
 | `services.geoserver.parallelDataDirLoader` | carregador paralelo do data dir. Desligado por padrão, porque trava o restore do catálogo no plugin backup-restore 2.27/2.28 |
@@ -140,7 +141,7 @@ configs:
 - **`content`:** código Python. O chart acrescenta a linha `from <pacote>.settings import *` antes dele e o guarda num ConfigMap, ou num Secret com `useSecret: true`, quando houver credenciais. Mudar o conteúdo reinicia os pods.
 - **`existingConfigMap` ou `existingSecret`:** um objeto feito fora do chart, com o arquivo inteiro, inclusive a linha do import. A chave é `existingKey` (padrão `local_settings.py`). Os pods não reiniciam quando ele muda: use `kubectl rollout restart`.
 - Só uma das três fontes por vez; o render falha com mais de uma.
-- **Projeto derivado:** o `settings.py` do projeto não pode importar o `local_settings` (como faz o template do geonode-project 5.0.x), senão o import fica circular e o django não sobe. A imagem `opengeosgb-geonode:1.0.0` ainda tem esse import; use uma imagem com o settings unificado.
+- **Projeto derivado:** o `settings.py` do projeto não pode importar o `local_settings` (como faz o template do geonode-project 5.0.x), senão o import fica circular e o django não sobe. A imagem `opengeosgb-geonode:1.0.0` ainda tem esse import; a partir da 1.0.1, o settings é unificado.
 
 ## Idiomas
 
@@ -199,7 +200,7 @@ configs:
 - **Consumo medido** no minikube, com GeoNode 5.0.3 e opengeosgb 1.0.0 (os mesmos números): 0,7 GiB parado; cada worker ocupado soma ~0,16 GiB (RSS de ~250 MiB, dos quais ~100 MiB compartilhados); 16 workers sob carga, ~3 GiB. Para o limite de memória, conte 0,7 GiB + `processes` × (`reload-on-rss` − 100 MiB).
 - **CPU satura antes da memória:** ~0,3 core por worker ocupado. Mais de 2 a 3 workers por core disponível só aumenta a latência.
 - **Validações no render:** `processes` exige `cheaper` e `cheaper-initial` (o uWSGI recusa subir com os da imagem), com `cheaper` menor que `processes`; `logto` vazio e o alias `workers` são recusados; opções de cron são recusadas, porque agendamentos ficam em CronJobs.
-- **Crons da imagem:** o segundo `--ini` não desliga os `cron =` do `uwsgi.ini` da imagem. A `opengeosgb-geonode:1.0.0` ainda traz os crons de limpeza de backup com bug; use uma imagem sem eles.
+- **Crons da imagem:** o segundo `--ini` não desliga os `cron =` do `uwsgi.ini` da imagem. A `opengeosgb-geonode:1.0.0` ainda traz os crons de limpeza de backup com bug; a partir da 1.0.1, a imagem vem sem eles.
 
 ## Escala e HPA
 
@@ -207,8 +208,27 @@ O chart tem HPA para os quatro componentes (`services.<componente>.autoscaling`)
 
 - **nginx:** sem estado, pode ter várias réplicas.
 - **django:** o entrypoint roda as migrations no boot. Ele também regrava o `/tmp/.override_env` compartilhado. Por isso a estratégia é `Recreate` e duas versões não devem rodar juntas. Várias réplicas não foram testadas.
-- **celery:** o Celery Beat roda dentro do container do celery. Duas réplicas geram tarefas periódicas em dobro.
+- **celery:** veja [Papéis do Celery](#papéis-do-celery). Com `services.celery.splitRoles.enabled: false` (padrão), o render recusa mais de uma réplica ou o HPA.
 - **GeoServer:** as réplicas dividem o mesmo data dir sem clustering. Só use HPA com um data dir preparado para mais de uma instância.
+
+### Papéis do Celery
+
+O `celery-cmd` das imagens sobe três processos: o Celery Beat (agenda as tarefas periódicas), o worker comum (todas as filas, exceto `harvesting`) e o worker de harvesting. Com `services.celery.splitRoles.enabled`:
+
+| | `false` (padrão) | `true` |
+|---|---|---|
+| Deployments | `<fullname>-celery`, com os três processos | `<fullname>-celery-beat` (1 réplica fixa, `Recreate`), `<fullname>-celery` (worker) e `<fullname>-celery-harvester` (`services.celery.splitRoles.harvester.enabled`) |
+| Réplicas e HPA | 1, sem HPA (o render falha); cada pod teria o próprio beat e as tarefas periódicas rodariam em dobro | worker e harvester escalam à parte (`services.celery.autoscaling` e `services.celery.splitRoles.harvester.autoscaling`); o beat nunca |
+| Estratégia | `Recreate` | worker: `services.celery.strategy` (pode ser `RollingUpdate`); harvester: `RollingUpdate` |
+| Desligamento | o SIGTERM não chega aos workers no `celery-cmd` oficial; as tarefas em andamento morrem no fim do prazo padrão (30 s) | cada pod tem um processo só, que recebe o SIGTERM e termina as tarefas em andamento até `services.celery.splitRoles.terminationGracePeriodSeconds` (300 s) |
+| Imagem | qualquer uma | precisa de um `celery-cmd` que leia `CELERY__ROLE` (`all`, `beat`, `worker`, `harvester`), como o do opengeosgb a partir da 1.0.2. O `celery-cmd` oficial ignora a variável e subiria um beat em cada pod |
+
+- **Recursos:** `services.celery.resources` vale para o worker; o beat usa `services.celery.splitRoles.beat.resources` e o harvester `services.celery.splitRoles.harvester.resources`. As demais chaves de `splitRoles` só valem com `enabled: true`. Imagem, `securityContext` e `extraEnv` são os de `services.celery` nos três.
+- **Posicionamento:** `nodeSelector`, `tolerations` e `affinity` de `splitRoles.beat` e `splitRoles.harvester` valem para o respectivo Deployment; os de `services.celery` valem só para o `<fullname>-celery` (o worker, ou o pod único com `splitRoles` desligado). Nada é herdado: para repetir os mesmos valores nos três, use âncoras do YAML (`&celeryNodes` e `*celeryNodes`).
+- **Liveness:** worker e harvester respondem ao `celery inspect ping` com o próprio nome (`configs.celery.worker.name` e `configs.celery.harvester.name`). O beat não tem liveness: se o processo cair, o container reinicia.
+- **statedb:** o estado do worker (`configs.celery.stateDB`, ids de tarefas revogadas) fica em `/var/lib/celery`, um `emptyDir` de cada pod: sobrevive ao restart do container e some com o pod. Antes ficava no volume statics, com um arquivo por nome de pod. Depois do upgrade, apague uma vez os arquivos que sobraram: `kubectl exec deploy/<fullname>-celery -- sh -c 'ls -l /mnt/volumes/statics/worker@*.state*'` para conferir, e o mesmo com `rm -f` para apagar.
+- **Beat:** o schedule continua em `configs.celery.beat.scheduleFile` (volume statics). O Python das imagens grava o arquivo com `dbm.ndbm`, que não tem `sync()`: o schedule só vai para o disco quando o beat fecha num desligamento limpo. Com `splitRoles`, ou com um `celery-cmd` que repasse o SIGTERM, isso acontece em todo rollout; com o `celery-cmd` oficial, o beat morre por SIGKILL e o arquivo nunca é atualizado e o pod do beat roda sem pidfile, porque o `/tmp` pode ser compartilhado com outros pods.
+- **Upgrade:** ao ligar, o Deployment `<fullname>-celery` (mesmo seletor) passa a rodar só o worker, e os outros dois são criados. Durante a troca, com `RollingUpdate`, o pod antigo (com beat) e o beat novo podem coexistir por alguns segundos.
 
 ## Segurança
 
@@ -317,6 +337,6 @@ Antes de um upgrade, leia as mudanças que quebram compatibilidade no [CHANGELOG
 
 ## Limitações conhecidas
 
-- **Celery Beat** roda dentro do container do celery: o celery não escala (veja [Escala](#escala-e-hpa)).
+- **Celery:** escalar exige `services.celery.splitRoles.enabled: true` e uma imagem cujo `celery-cmd` leia `CELERY__ROLE` (veja [Papéis do Celery](#papéis-do-celery)).
 - **Migrations** rodam no boot do django, não num Job de hook.
 - **Plugin backup-restore do GeoServer 2.27/2.28:** o chart contorna dois bugs (lock do GeoWebCache e restore com o carregador paralelo), corrigidos só no GeoServer 3.0.

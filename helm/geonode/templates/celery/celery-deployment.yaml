@@ -1,140 +1,18 @@
-{{- $geonodeBaseDir := include "geonode.appDir" . -}}
-{{- $fullName := include "celery.fullname" . -}}
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: {{ $fullName }}
-  labels:
-    {{- include "celery.labels" . | nindent 4 }}
-spec:
-  replicas: {{ .Values.services.celery.replicaCount }}
-  selector:
-    matchLabels:
-      {{- include "celery.selectorLabels" . | nindent 6 }}
-  strategy:
-    {{- toYaml .Values.services.celery.strategy | nindent 4 }}
-  template:
-    metadata:
-      annotations:
-        {{- include "geonode.podAnnotations" (dict "root" $ "component" "celery" "broker" true "files" (list "geonode-configmap.yaml" "secrets/main-secret.yaml" "secrets/database-secret.yaml" "secrets/mail-secret.yaml" "secrets/recaptcha-secret.yaml" "secrets/ldap-secret.yaml" "secrets/memcached-secret.yaml" "secrets/celery-secret.yaml" "django/django-settings-local-configmap.yaml")) | nindent 8 }}
-      labels:
-        org.{{ .Chart.Name }}/network: {{ .Release.Name }}-{{ .Release.Namespace }}
-        {{- include "celery.selectorLabels" . | nindent 8 }}
-    spec:
-      containers:
-        - args:
-            - celery-cmd
-          command:
-            - {{ printf "%s/entrypoint.sh" $geonodeBaseDir }}
-          env:
-            - name: IS_CELERY
-              value: "true"
-            {{- include "geonode.celery.brokerEnv" . | trim | nindent 12 }}
-            {{- with .Values.services.celery.extraEnv }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
-          livenessProbe:
-            exec:
-              command:
-                - sh
-                - '-c'
-                - celery inspect ping --destination {{ .Values.configs.celery.worker.name | replace "%h" "$HOSTNAME"}}
-            initialDelaySeconds: 30
-            timeoutSeconds: 5
-            periodSeconds: 30
-            failureThreshold: 2
-          envFrom:
-            - configMapRef:
-                name: {{ include "geonode.environment" . }}
-            - secretRef:
-                name: {{ include "geonode.main-secret" . }}
-            - secretRef:
-                name: {{ include "geonode.database-secret" . }}
-            {{- if .Values.configs.mail.enabled }}
-            - secretRef:
-                name: {{ include "geonode.mail-secret" . }}
-            {{- end }}
-            {{- if .Values.configs.recaptcha.enabled }}
-            - secretRef:
-                name: {{ include "geonode.recaptcha-secret" . }}
-            {{- end }}
-            {{- if .Values.configs.ldap.enabled }}
-            - secretRef:
-                name: {{ include "geonode.ldap-secret" . }}
-            {{- end }}
-            {{- if or .Values.memcached.enabled ( not (empty .Values.configs.memcached.location) ) }}
-            - secretRef:
-                name: {{ include "geonode.memcached-secret" . }}
-            {{- end }}
-          {{- with .Values.services.celery.image }}
-          image: {{ .repository }}:{{ .tag | default $.Chart.AppVersion }}
-          imagePullPolicy: {{ .pullPolicy }}
-          {{- end }}
-          name: {{ $fullName }}
-          securityContext:
-            {{- toYaml .Values.services.celery.securityContext | nindent 12 }}
-          resources:
-            {{- toYaml .Values.services.celery.resources | nindent 12 }}
-          {{- with .Values.volumes }}
-          volumeMounts:
-            - mountPath: {{ .statics.mountPath }}
-              name: statics
-            - mountPath: {{ .geoserverData.mountPath }}
-              name: geoserver-data-dir
-            - mountPath: {{ .data.mountPath }}
-              name: data
-            - mountPath: {{ .tmp.mountPath }}
-              name: tmp
-            - mountPath: {{ .backupRestore.mountPath }}
-              name: backup-restore
-            {{- end }}
-            {{- if include "geonode.localSettings.enabled" $ }}
-            {{- include "geonode.localSettings.volumeMount" $ | nindent 12 }}
-            {{- end }}
-      initContainers:
-        - name: wait-for-django
-          {{- include "geonode.utilityContainer" . | nindent 10 }}
-          command: 
-            - 'sh'
-            - '-c' 
-            - >
-              until wget -T 5 --spider {{ include "django.internalPath" . }}
-                do echo waiting for django...; sleep 2; 
-              done
-      serviceAccountName: {{ include "geonode.serviceAccountName" . }}
-      securityContext:
-        {{- toYaml .Values.services.celery.podSecurityContext | nindent 8 }}
-      restartPolicy: Always
-      {{- with .Values.services.celery.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.services.celery.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.services.celery.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- include "geonode.hostAliases" (dict "root" $ "component" "celery") | nindent 6 }}
-      volumes:
-        - name: statics
-          persistentVolumeClaim:
-            claimName: {{ include "geonode.statics-pvc" . }}
-        - name: geoserver-data-dir
-          persistentVolumeClaim:
-            claimName: {{ include "geonode.geoserver-data-pvc" . }}
-        - name: backup-restore
-          persistentVolumeClaim:
-            claimName: {{ include "geonode.backup-restore-pvc" . }}
-        - name: data
-          persistentVolumeClaim:
-            claimName: {{ include "geonode.data-pvc" . }}
-        - name: tmp
-          persistentVolumeClaim:
-            claimName: {{ include "geonode.tmp-pvc" . }}
-        {{- if include "geonode.localSettings.enabled" . }}
-        {{- include "geonode.localSettings.volume" . | nindent 8 }}
-        {{- end }}
-status: {}
+{{- /*
+Celery worker. With services.celery.splitRoles.enabled off (default), this one pod runs beat, worker and harvester
+(celery-cmd of any image). On, it runs only the default worker, and beat and harvester get their own Deployments.
+*/ -}}
+{{- include "celery.checkRoles" . }}
+{{- with .Values.services.celery }}
+{{- include "celery.deployment" (dict
+  "root" $
+  "role" (ternary "worker" "all" (.splitRoles.enabled | default false))
+  "name" "celery"
+  "component" "worker"
+  "fullname" (include "celery.fullname" $)
+  "replicas" .replicaCount
+  "strategy" .strategy
+  "resources" .resources
+  "placement" .
+  "pingName" $.Values.configs.celery.worker.name) }}
+{{- end }}

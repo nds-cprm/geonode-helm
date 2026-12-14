@@ -315,7 +315,10 @@ configs:
     brokerURL: ""
     resultBackend: ""
     app: "geonode.celery_app:app"
-    stateDB: "/mnt/volumes/statics/worker@%h.state"
+    # Worker state (revoked task ids), one file per worker name; %h is the pod name. /var/lib/celery is an emptyDir
+    # of each celery pod: it survives container restarts (same pod name, so the file is reused) and goes away with
+    # the pod. On the statics PVC every new pod (restart of the pod, rollout, HPA) left an orphan file behind.
+    stateDB: "/var/lib/celery/worker@%h.state"
     commandOpts: "--without-gossip --without-mingle -Ofair -E"     
     log:
       level: "ERROR"
@@ -597,8 +600,45 @@ services:
     #     - localhost.localdomain
     #     - localhost
 
-    # Recreate: Celery Beat runs inside this container; two pods would run two beats
-    # (duplicated periodic tasks) until beat becomes a separate process
+    # Celery roles (beat, worker, harvester) in separate Deployments.
+    # Disabled: one pod runs Celery Beat, the default worker and the harvester worker (celery-cmd of any image), so
+    # the celery Deployment cannot have more than one replica (the render fails) and uses Recreate. Everything else
+    # under splitRoles is ignored.
+    # Enabled: beat, worker and harvester get their own Deployments (<fullname>-celery-beat, always one replica;
+    # <fullname>-celery, the worker, set by the keys of services.celery; <fullname>-celery-harvester). Needs an
+    # image whose celery-cmd reads CELERY__ROLE (opengeosgb 1.0.2+); the official GeoNode celery-cmd ignores it and would
+    # start beat in every pod.
+    splitRoles:
+      enabled: false
+      # Time for the worker and harvester pods to finish the running tasks after SIGTERM (warm shutdown). Only
+      # here: the official celery-cmd ignores SIGTERM and every stop would wait the whole period.
+      terminationGracePeriodSeconds: 300
+      beat:
+        # The beat only sends the periodic tasks: little CPU and memory
+        resources: {}
+        # Only for this Deployment: nothing comes from services.celery (use YAML anchors to repeat them)
+        nodeSelector: {}
+        tolerations: []
+        affinity: {}
+      harvester:
+        # Off: nothing consumes the "harvesting" queue (remote services harvesting)
+        enabled: true
+        replicaCount: 1
+        strategy:
+          type: RollingUpdate
+        resources: {}
+        # Only for this Deployment: nothing comes from services.celery (use YAML anchors to repeat them)
+        nodeSelector: {}
+        tolerations: []
+        affinity: {}
+        # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise
+        autoscaling:
+          enabled: false
+          minReplicas: 1
+          maxReplicas: 3
+          targetCPUUtilizationPercentage: 80
+          # targetMemoryUtilizationPercentage: 80
+    # Worker update strategy. Keep Recreate with splitRoles disabled; with it enabled, RollingUpdate is safe.
     strategy:
       type: Recreate
     # Extra env entries for this component (override the shared ConfigMap)
@@ -631,9 +671,11 @@ services:
       #   cpu: 100m
       #   memory: 512Mi
     
+    # More than one replica (or the HPA) only with splitRoles.enabled
     replicaCount: 1
 
-    # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise
+    # The HPA needs resources.requests (or limits) of each metric it uses: the render fails otherwise.
+    # Only with splitRoles.enabled.
     autoscaling:
       enabled: false
       minReplicas: 1

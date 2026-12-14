@@ -1,0 +1,17 @@
+{{- /* Celery Beat on its own: always one replica, Recreate (two beats would duplicate the periodic tasks) */ -}}
+{{- include "celery.checkRoles" . }}
+{{- with .Values.services.celery.splitRoles }}
+{{- if .enabled }}
+{{- include "celery.deployment" (dict
+  "root" $
+  "role" "beat"
+  "name" "celery-beat"
+  "component" "scheduler"
+  "fullname" (printf "%s-beat" (include "celery.fullname" $))
+  "replicas" 1
+  "strategy" (dict "type" "Recreate")
+  "resources" .beat.resources
+  "placement" .beat
+  "pingName" "") }}
+{{- end }}
+{{- end }}

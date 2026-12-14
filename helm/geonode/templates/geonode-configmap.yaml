@@ -244,9 +244,12 @@ data:
   # Beat
   # inherited from django_celert_beat
   CELERY_BEAT_SCHEDULER: {{ .beat.scheduler | quote }}
-  # others for clery-cmd
+  # others for celery-cmd: opengeosgb/geonode-project names, then the official GeoNode celery-cmd names
+  # (CELERY__BEAT_SCHEDULE is the scheduler class there, CELERY__BEAT_DB the schedule file)
+  CELERY__BEAT_SCHEDULE: {{ .beat.scheduler | quote }}
   {{- if .beat.scheduleFile }}
   CELERY__BEAT_SCHEDULE_FILE: {{ .beat.scheduleFile | quote }}
+  CELERY__BEAT_DB: {{ .beat.scheduleFile | quote }}
   {{- end }}
   CELERY__BEAT_LOG: {{ .beat.logFile | quote }}
 

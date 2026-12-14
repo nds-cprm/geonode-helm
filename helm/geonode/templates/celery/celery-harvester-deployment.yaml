@@ -1,0 +1,17 @@
+{{- /* Celery worker of the "harvesting" queue (remote services harvesting) */ -}}
+{{- include "celery.checkRoles" . }}
+{{- with .Values.services.celery.splitRoles }}
+{{- if and .enabled .harvester.enabled }}
+{{- include "celery.deployment" (dict
+  "root" $
+  "role" "harvester"
+  "name" "celery-harvester"
+  "component" "worker"
+  "fullname" (printf "%s-harvester" (include "celery.fullname" $))
+  "replicas" .harvester.replicaCount
+  "strategy" .harvester.strategy
+  "resources" .harvester.resources
+  "placement" .harvester
+  "pingName" $.Values.configs.celery.harvester.name) }}
+{{- end }}
+{{- end }}
