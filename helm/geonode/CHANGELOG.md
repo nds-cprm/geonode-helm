@@ -2,6 +2,13 @@
 
 As versões seguem o `version` do `Chart.yaml`. Detalhes de cada opção estão no [`values.yaml`](values.yaml) e no [README](README.md).
 
+## 0.9.2
+
+Sem mudança nos templates nem nos values padrão: um upgrade a partir da 0.9.1 não altera os recursos do cluster.
+
+- **`examples/values-opengeosgb.yaml`:** django e celery na `opengeosgb-geonode:1.0.3`, que corrige a página de contas sociais do perfil (`/account/3rdparty/`).
+- **README, "Upgrade":** como trocar o endereço público (`ingress.hostname`, TLS ou proxy externo) de uma instalação existente. O `helm upgrade` muda o `SITEURL` e o GeoServer, mas o domínio do Site, a URI de redirecionamento do OAuth2 do GeoServer e as URLs gravadas no banco precisam do `migrate_baseurl` e do `sync_geonode_datasets --updatemetadata`. Testado no minikube, trocando `geonode.<ip>.nip.io` (http) por um domínio com TLS.
+
 ## 0.9.1
 
 Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 e a 0.9.0 não chegaram a ser publicadas. O número 0.8.0 ficou com a branch que troca os subcharts da Bitnami por templates próprios, ainda não integrada.

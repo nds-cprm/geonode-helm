@@ -334,6 +334,16 @@ Antes de um upgrade, leia as mudanças que quebram compatibilidade no [CHANGELOG
   ```
 
 - **Senhas de admin:** trocar nos values não muda a senha de uma instalação existente (veja [Regras das senhas](#regras-das-senhas)).
+- **Troca de endereço (`ingress.hostname`, `ingress.tlsSecretName` ou `configs.externalProxy`):** o `SITEURL` e a configuração global e o filtro OAuth2 do GeoServer seguem o endereço novo no reinício. Mas o banco do GeoNode guarda o endereço antigo, que o boot só grava na primeira instalação: o domínio do Site, a URI de redirecionamento da aplicação OAuth2 `GeoServer` e as URLs absolutas de datasets, links, miniaturas e metadados. O login no GeoServer falha até corrigir. Depois do upgrade:
+
+  ```sh
+  kubectl exec deploy/<fullname>-django -- python manage.py migrate_baseurl -f \
+    --source-address=http://endereco.antigo --target-address=https://endereco.novo
+  # links de metadados (CSW) gravados nos layers do GeoServer
+  kubectl exec deploy/<fullname>-django -- python manage.py sync_geonode_datasets --updatemetadata
+  ```
+
+  O `migrate_baseurl` troca o prefixo como texto: passe o esquema e o host exatos que estão no banco (por exemplo, o `SITEURL` antigo sem a barra final).
 
 ## Limitações conhecidas
 
