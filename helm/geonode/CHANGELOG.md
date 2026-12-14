@@ -2,13 +2,13 @@
 
 As versões seguem o `version` do `Chart.yaml`. Detalhes de cada opção estão no [`values.yaml`](values.yaml) e no [README](README.md).
 
-## 0.9.0 (não publicada)
+## 0.9.1
 
-Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 não chegou a ser publicada. O número 0.8.0 ficou com a branch que troca os subcharts da Bitnami por templates próprios, ainda não integrada.
+Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 e a 0.9.0 não chegaram a ser publicadas. O número 0.8.0 ficou com a branch que troca os subcharts da Bitnami por templates próprios, ainda não integrada.
 
 ### Imagens padrão
 
-| | 0.7.0 | 0.9.0 |
+| | 0.7.0 | 0.9.1 |
 |---|---|---|
 | `appVersion` (tag do django e do celery) | 5.0.1 | 5.0.3 |
 | GeoServer e `geoserver_data` | `2.27.5-latest` | `2.28.6-latest` |
