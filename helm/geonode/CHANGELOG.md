@@ -63,7 +63,6 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 e a 0
 ### Novidades
 
 - **Papéis do Celery em Deployments separados** (`services.celery.splitRoles.enabled`, desligado por padrão; as opções do modo ficam dentro de `splitRoles`): o beat vai para `<fullname>-celery-beat`, com uma réplica fixa, e o harvester para `<fullname>-celery-harvester`. O `<fullname>-celery` fica só com o worker, que pode usar `RollingUpdate` e HPA. Cada pod roda um processo só e recebe o SIGTERM, com `services.celery.splitRoles.terminationGracePeriodSeconds` (300 s) para terminar as tarefas. Exige uma imagem cujo `celery-cmd` leia `CELERY__ROLE` (opengeosgb 1.0.2 ou mais nova). O `examples/values-opengeosgb.yaml` passou a usar a `opengeosgb-geonode:1.0.2`. Veja [Papéis do Celery](README.md#papéis-do-celery).
-
 - **Dois modos:** `configs.geonodeProject` (GeoNode oficial ou projeto derivado do geonode-project), com `services.geoserver.dataInit` para imagens que já trazem o data dir.
 - **Secrets externos:**
   - `configs.existingSecret` para o Secret principal;
@@ -107,7 +106,6 @@ Junta tudo o que mudou desde a 0.7.0, a última versão publicada. A 0.7.1 e a 0
 - **Celery com `splitRoles.enabled: false`:** o render falha com `services.celery.replicaCount` maior que 1 ou `services.celery.autoscaling.enabled`, que antes subiam um Celery Beat por pod e duplicavam as tarefas periódicas.
 - **statedb do Celery fora do PVC:** o padrão de `configs.celery.stateDB` passou de `/mnt/volumes/statics/worker@%h.state` para `/var/lib/celery/worker@%h.state`, num `emptyDir` (`celery-state`, 64Mi) de cada pod do celery. O `%h` é o nome do pod, que muda a cada novo pod: no PVC, cada restart do pod, rollout ou réplica do HPA deixava um arquivo órfão, que nenhum pod novo reabria. No `emptyDir`, o arquivo sobrevive ao restart do container (mesmo nome de pod) e some com o pod. Os arquivos antigos ficam no volume statics: apague-os uma vez depois do upgrade (veja o README). O `celerybeat-schedule` continua no statics.
 - **Beat da imagem oficial:** o ConfigMap passa a ter também `CELERY__BEAT_SCHEDULE` e `CELERY__BEAT_DB`, os nomes que o `celery-cmd` oficial lê. Antes, `configs.celery.beat.scheduler` e `scheduleFile` só valiam com o `celery-cmd` do opengeosgb.
-
 - **`PRINT_BASE_URL`:** o padrão usava `{geoserver_ui}`, que nada troca, e a impressão de mapas não funcionava. Agora é `{siteurl}`, trocado pela URL pública. Values com `{geoserver_ui}` recebem a mesma troca.
 - **`helm test`:** o teste antigo sempre falhava, porque o `wget` gravava em `/` sem permissão.
 - **Pods do Job de backup:** tinham os labels do django e entravam no seletor do Service dele.
